@@ -84,3 +84,15 @@ petroecuador_mensual_curated = pa.DataFrameSchema(
     strict=True,
     coerce=True,
 )
+
+precios_mag_mensual_curated = pa.DataFrameSchema(
+    {
+        "mes": pa.Column("datetime64[ns]"),
+        "provincia": pa.Column(str),
+        "producto": pa.Column(str),
+        "precio_usd": pa.Column(float, pa.Check.gt(0)),
+    },
+    unique=["mes", "provincia", "producto"],
+    strict=True,
+    coerce=True,
+)

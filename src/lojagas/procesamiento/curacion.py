@@ -7,7 +7,7 @@
 5. Contrato Curated.
 6. Pesos de los días de la semana (días de venta), desde las líneas ya seudonimizadas.
 7. Calendario de eventos y clima por provincia (ERA5-Land), también solo hasta el período.
-8. Fuentes externas de precios, cada una opcional y solo hasta el período: Petroecuador.
+8. Fuentes externas de precios, cada una opcional y solo hasta el período: Petroecuador y MAG.
 """
 
 from __future__ import annotations
@@ -25,16 +25,19 @@ from lojagas.procesamiento.contratos import (
     actividad_dia_semana_curated,
     clima_mensual_curated,
     petroecuador_mensual_curated,
+    precios_mag_mensual_curated,
     ventas_mensual_curated,
     ventas_raw,
 )
 from lojagas.procesamiento.dias_venta import pesos_dia_semana
 from lojagas.procesamiento.petroecuador import petroecuador_mensual
+from lojagas.procesamiento.precios_mag import precios_mag_mensual
 
 MAPA_SEGMENTOS = Path("referencias/mapa_segmentos.csv")
 TABLA_PESOS = "actividad_dia_semana"
 TABLA_CLIMA = "clima_mensual"
 TABLA_PETROECUADOR = "petroecuador_mensual"
+TABLA_MAG = "precios_mag_mensual"
 
 
 def hasta_periodo(lineas: pd.DataFrame, periodo: str) -> pd.DataFrame:
@@ -91,5 +94,13 @@ def ejecutar(cfg: Config, periodo: str) -> dict[str, int | str]:
         petro = petroecuador_mensual_curated.validate(petroecuador_mensual(raw_petro, periodo))
         versiones[f"curated.{TABLA_PETROECUADOR}"] = lakehouse.escribir(
             petro, cfg.lakehouse, "curated", TABLA_PETROECUADOR, modo="overwrite"
+        )
+
+    # MAG: opcional; si el CSV de referencias se atrasa, la ingesta ya lo avisa
+    if lakehouse.existe(cfg.lakehouse, "raw", "precios_productor_mag"):
+        raw_mag = lakehouse.leer(cfg.lakehouse, "raw", "precios_productor_mag")
+        mag = precios_mag_mensual_curated.validate(precios_mag_mensual(raw_mag, periodo))
+        versiones[f"curated.{TABLA_MAG}"] = lakehouse.escribir(
+            mag, cfg.lakehouse, "curated", TABLA_MAG, modo="overwrite"
         )
     return versiones
