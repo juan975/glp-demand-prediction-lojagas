@@ -7,6 +7,7 @@
 5. Contrato Curated.
 6. Pesos de los días de la semana (días de venta), desde las líneas ya seudonimizadas.
 7. Calendario de eventos y clima por provincia (ERA5-Land), también solo hasta el período.
+8. Fuentes externas de precios, cada una opcional y solo hasta el período: Petroecuador.
 """
 
 from __future__ import annotations
@@ -23,14 +24,17 @@ from lojagas.procesamiento.clima import cargar_provincias, clima_mensual
 from lojagas.procesamiento.contratos import (
     actividad_dia_semana_curated,
     clima_mensual_curated,
+    petroecuador_mensual_curated,
     ventas_mensual_curated,
     ventas_raw,
 )
 from lojagas.procesamiento.dias_venta import pesos_dia_semana
+from lojagas.procesamiento.petroecuador import petroecuador_mensual
 
 MAPA_SEGMENTOS = Path("referencias/mapa_segmentos.csv")
 TABLA_PESOS = "actividad_dia_semana"
 TABLA_CLIMA = "clima_mensual"
+TABLA_PETROECUADOR = "petroecuador_mensual"
 
 
 def hasta_periodo(lineas: pd.DataFrame, periodo: str) -> pd.DataFrame:
@@ -80,4 +84,12 @@ def ejecutar(cfg: Config, periodo: str) -> dict[str, int | str]:
         )
         # Queda en el log de Airflow: muestra si el clima quedó atrasado
         versiones["clima_hasta"] = clima["mes"].max().strftime("%Y-%m")
+
+    # Petroecuador: opcional como el clima (la configuración A no lo usa)
+    if lakehouse.existe(cfg.lakehouse, "raw", "petroecuador_precios"):
+        raw_petro = lakehouse.leer(cfg.lakehouse, "raw", "petroecuador_precios")
+        petro = petroecuador_mensual_curated.validate(petroecuador_mensual(raw_petro, periodo))
+        versiones[f"curated.{TABLA_PETROECUADOR}"] = lakehouse.escribir(
+            petro, cfg.lakehouse, "curated", TABLA_PETROECUADOR, modo="overwrite"
+        )
     return versiones

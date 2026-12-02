@@ -72,3 +72,15 @@ clima_mensual_curated = pa.DataFrameSchema(
     strict=True,
     coerce=True,
 )
+
+# Rangos amplios: atrapan un error de lectura del PDF (coma por punto, kg por galón)
+petroecuador_mensual_curated = pa.DataFrameSchema(
+    {
+        "mes": pa.Column("datetime64[ns]", unique=True),
+        "glp_industrial_usd_kg": pa.Column(float, pa.Check.in_range(0.1, 5)),
+        "diesel_premium_industrial_usd_gal": pa.Column(float, pa.Check.in_range(0.5, 20)),
+        "ratio_glp_diesel_energia": pa.Column(float, pa.Check.gt(0)),
+    },
+    strict=True,
+    coerce=True,
+)
