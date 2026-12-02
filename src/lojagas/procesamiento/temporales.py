@@ -75,3 +75,14 @@ def rezagos(
     for w in ventanas:
         out[f"media_{w}"] = g.transform(lambda s, w=w: s.shift(horizonte).rolling(w).mean())
     return out
+
+
+def correr_meses(df: pd.DataFrame, rezago: int, col_mes: str = "mes") -> pd.DataFrame:
+    """Corre las filas `rezago` meses: con rezago 3, la fila de diciembre lleva lo de septiembre.
+
+    Para variables externas mensuales: el rezago sale de `rezago_minimo_externo`.
+    """
+    out = df.copy()
+    out[col_mes] = (pd.to_datetime(out[col_mes]).dt.to_period("M") + rezago).dt.to_timestamp()
+    out[col_mes] = out[col_mes].astype("datetime64[ns]")
+    return out

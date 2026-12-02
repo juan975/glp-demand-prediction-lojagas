@@ -7,8 +7,9 @@ import pandas as pd
 from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
 from lojagas.ingesta.externas.era5_land import ERA5Land
+from lojagas.ingesta.externas.petroecuador import PreciosPetroecuador
 from lojagas.procesamiento.clima import variables_clima
-from lojagas.procesamiento.curacion import TABLA_CLIMA, TABLA_PESOS
+from lojagas.procesamiento.curacion import TABLA_CLIMA, TABLA_PESOS, TABLA_PETROECUADOR
 from lojagas.procesamiento.dias_venta import dias_venta
 from lojagas.procesamiento.eventos import (
     TIPO_FERIADO,
@@ -16,6 +17,7 @@ from lojagas.procesamiento.eventos import (
     dias_evento_en_mes,
     dias_feriado,
 )
+from lojagas.procesamiento.petroecuador import variables_petroecuador
 from lojagas.procesamiento.temporales import (
     calendario,
     extender_futuro,
@@ -32,6 +34,8 @@ def construir(
     pesos: pd.DataFrame | None = None,
     clima: pd.DataFrame | None = None,
     rezago_clima: int | None = None,
+    petroecuador: pd.DataFrame | None = None,
+    rezago_petroecuador: int | None = None,
 ) -> pd.DataFrame:
     """Función pura (se testea sin lakehouse). Incluye las filas futuras sin target."""
     df = calendario(rezagos(extender_futuro(mensual, horizonte), horizonte=horizonte))
@@ -57,6 +61,13 @@ def construir(
             raise ValueError("El clima necesita su rezago (ver rezago_minimo_externo)")
         df["mes"] = df["mes"].astype("datetime64[ns]")
         df = df.merge(variables_clima(clima, rezago_clima), on="mes", how="left")
+    if petroecuador is not None:
+        if rezago_petroecuador is None:
+            raise ValueError("Los precios de Petroecuador necesitan su rezago")
+        df["mes"] = df["mes"].astype("datetime64[ns]")
+        df = df.merge(
+            variables_petroecuador(petroecuador, rezago_petroecuador), on="mes", how="left"
+        )
     return df
 
 
@@ -69,16 +80,21 @@ def _leer_opcional(cfg: Config, tabla: str) -> pd.DataFrame | None:
 def ejecutar(cfg: Config) -> int:
     mensual = lakehouse.leer(cfg.lakehouse, "curated", "ventas_mensual")
     eventos = lakehouse.leer(cfg.lakehouse, "curated", "calendario_eventos")
-    rezago = rezago_minimo_externo(
-        ERA5Land.disponible_desde_dias, cfg.dia_ejecucion, cfg.horizonte_meses
-    )
+
+    def rezago(fuente) -> int:
+        return rezago_minimo_externo(
+            fuente.disponible_desde_dias, cfg.dia_ejecucion, cfg.horizonte_meses
+        )
+
     features = construir(
         mensual,
         eventos,
         horizonte=cfg.horizonte_meses,
         pesos=_leer_opcional(cfg, TABLA_PESOS),
         clima=_leer_opcional(cfg, TABLA_CLIMA),
-        rezago_clima=rezago,
+        rezago_clima=rezago(ERA5Land),
+        petroecuador=_leer_opcional(cfg, TABLA_PETROECUADOR),
+        rezago_petroecuador=rezago(PreciosPetroecuador),
     )
     return lakehouse.escribir(
         features, cfg.lakehouse, "feature", "demanda_mensual", modo="overwrite"
