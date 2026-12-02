@@ -66,7 +66,8 @@ clima_mensual_curated = pa.DataFrameSchema(
         "preliminar": pa.Column(bool),
         # Sin años de la normal 1991-2020 en Raw no hay anomalía
         "temp_anom_c": pa.Column(float, nullable=True),
-        "precip_anom_mm": pa.Column(float, nullable=True),
+        # Fracción frente a la normal: −1 es un mes sin lluvia
+        "precip_anom_rel": pa.Column(float, pa.Check.ge(-1), nullable=True),
     },
     unique=["mes", "provincia"],
     strict=True,

@@ -21,7 +21,7 @@ SUPERPUESTO = (-4.8, -79.1)  # Zamora, dentro de los dos rectángulos de descarg
 FUERA = (-4.5, -80.5)  # Perú
 
 
-def _raw(pixel, meses, t2m=290.15, area="LOJA", expver="0001"):
+def _raw(pixel, meses, t2m=290.15, area="LOJA", expver="0001", tp=0.005):
     """Filas de Raw como las deja la ingesta: unidades de CDS (Kelvin, m/día)."""
     meses = pd.to_datetime(meses)
     return pd.DataFrame(
@@ -32,7 +32,7 @@ def _raw(pixel, meses, t2m=290.15, area="LOJA", expver="0001"):
             "lon": pixel[1],
             "t2m": t2m,
             "d2m": t2m - 5,
-            "tp": 0.005,
+            "tp": tp,
             "expver": expver,
         }
     )
@@ -111,17 +111,45 @@ def test_anomalia_contra_la_normal_1991_2020_del_mismo_mes():
     assert out.loc["2020-02-01", "temp_anom_c"] == pytest.approx(0.0)
 
 
-def _clima(meses, temp):
+def test_anomalia_de_lluvia_es_relativa_a_la_normal():
+    raw = pd.concat(
+        [
+            _raw(LOJA, ["2019-01-01"], tp=0.004),
+            _raw(LOJA, ["2020-01-01"], tp=0.006),  # normal de enero: 0,005 m/día
+            _raw(LOJA, ["2024-01-01"], tp=0.006),
+            _raw(LOJA, ["2024-02-01"], tp=0.006),  # febrero sin normal
+        ]
+    )
+    out = clima_mensual(raw, "2024-02-01", cargar_provincias())
+    clima_mensual_curated.validate(out)
+    out = out.set_index("mes")
+    assert out.loc["2024-01-01", "precip_anom_rel"] == pytest.approx(0.2)
+    assert out.loc["2019-01-01", "precip_anom_rel"] == pytest.approx(-0.2)
+    assert pd.isna(out.loc["2024-02-01", "precip_anom_rel"])
+
+
+def test_un_sesgo_que_multiplica_no_cambia_la_anomalia_relativa():
+    # ERA5-Land con 50 % más lluvia en todos los meses: la resta cambia, el cociente no
+    meses = ["2019-01-01", "2020-01-01", "2024-01-01"]
+    tp = [0.004, 0.006, 0.006]
+    base = pd.concat([_raw(LOJA, [m], tp=t) for m, t in zip(meses, tp, strict=True)])
+    sesgo = pd.concat([_raw(LOJA, [m], tp=t * 1.5) for m, t in zip(meses, tp, strict=True)])
+    a = clima_mensual(base, "2024-01-01", cargar_provincias())["precip_anom_rel"]
+    b = clima_mensual(sesgo, "2024-01-01", cargar_provincias())["precip_anom_rel"]
+    assert b.to_numpy() == pytest.approx(a.to_numpy())
+
+
+def _clima(meses, temp, provincia="LOJA"):
     n = len(meses)
     return pd.DataFrame(
         {
             "mes": pd.to_datetime(meses),
-            "provincia": "LOJA",
+            "provincia": provincia,
             "temp_media_c": temp,
             "precip_mm": [100.0] * n,
             "humedad_rel_pct": [80.0] * n,
             "temp_anom_c": [0.0] * n,
-            "precip_anom_mm": [0.0] * n,
+            "precip_anom_rel": [0.0] * n,
         }
     )
 
@@ -132,7 +160,24 @@ def test_variables_clima_corren_el_rezago():
     # La fila de abril lleva el clima de enero
     assert v.loc["2024-04-01", "clima_loja_temp_media_c_lag3"] == 17.0
     assert v.loc["2024-05-01", "clima_loja_temp_media_c_lag3"] == 18.0
-    assert {"clima_loja_precip_mm_lag3", "clima_loja_precip_anom_mm_lag3"} <= set(v.columns)
+    assert {"clima_loja_precip_mm_lag3", "clima_loja_precip_anom_rel_lag3"} <= set(v.columns)
+
+
+def test_la_lluvia_de_zamora_no_pasa_al_modelo():
+    meses = ["2024-01-01", "2024-02-01"]
+    clima = pd.concat(
+        [_clima(meses, [17.0, 18.0]), _clima(meses, [22.0, 23.0], "ZAMORA CHINCHIPE")]
+    )
+    columnas = set(variables_clima(clima, rezago=3).columns)
+    # Zamora conserva temperatura y humedad; Loja, todo
+    assert {
+        "clima_zamora_chinchipe_temp_media_c_lag3",
+        "clima_zamora_chinchipe_temp_anom_c_lag3",
+        "clima_zamora_chinchipe_humedad_rel_pct_lag3",
+        "clima_loja_precip_mm_lag3",
+        "clima_loja_precip_anom_rel_lag3",
+    } <= columnas
+    assert not [c for c in columnas if c.startswith("clima_zamora_chinchipe_precip")]
 
 
 def test_construir_une_el_clima_por_mes_y_exige_el_rezago(serie_mensual):
