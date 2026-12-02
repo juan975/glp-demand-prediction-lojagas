@@ -8,8 +8,14 @@ from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
 from lojagas.ingesta.externas.era5_land import ERA5Land
 from lojagas.ingesta.externas.petroecuador import PreciosPetroecuador
+from lojagas.ingesta.externas.precios_mag import PreciosProductorMAG
 from lojagas.procesamiento.clima import variables_clima
-from lojagas.procesamiento.curacion import TABLA_CLIMA, TABLA_PESOS, TABLA_PETROECUADOR
+from lojagas.procesamiento.curacion import (
+    TABLA_CLIMA,
+    TABLA_MAG,
+    TABLA_PESOS,
+    TABLA_PETROECUADOR,
+)
 from lojagas.procesamiento.dias_venta import dias_venta
 from lojagas.procesamiento.eventos import (
     TIPO_FERIADO,
@@ -18,6 +24,7 @@ from lojagas.procesamiento.eventos import (
     dias_feriado,
 )
 from lojagas.procesamiento.petroecuador import variables_petroecuador
+from lojagas.procesamiento.precios_mag import variables_mag
 from lojagas.procesamiento.temporales import (
     calendario,
     extender_futuro,
@@ -36,6 +43,8 @@ def construir(
     rezago_clima: int | None = None,
     petroecuador: pd.DataFrame | None = None,
     rezago_petroecuador: int | None = None,
+    mag: pd.DataFrame | None = None,
+    rezago_mag: int | None = None,
 ) -> pd.DataFrame:
     """Función pura (se testea sin lakehouse). Incluye las filas futuras sin target."""
     df = calendario(rezagos(extender_futuro(mensual, horizonte), horizonte=horizonte))
@@ -68,6 +77,11 @@ def construir(
         df = df.merge(
             variables_petroecuador(petroecuador, rezago_petroecuador), on="mes", how="left"
         )
+    if mag is not None:
+        if rezago_mag is None:
+            raise ValueError("Los precios del MAG necesitan su rezago")
+        df["mes"] = df["mes"].astype("datetime64[ns]")
+        df = df.merge(variables_mag(mag, rezago_mag), on="mes", how="left")
     return df
 
 
@@ -95,6 +109,8 @@ def ejecutar(cfg: Config) -> int:
         rezago_clima=rezago(ERA5Land),
         petroecuador=_leer_opcional(cfg, TABLA_PETROECUADOR),
         rezago_petroecuador=rezago(PreciosPetroecuador),
+        mag=_leer_opcional(cfg, TABLA_MAG),
+        rezago_mag=rezago(PreciosProductorMAG),
     )
     return lakehouse.escribir(
         features, cfg.lakehouse, "feature", "demanda_mensual", modo="overwrite"
