@@ -1,16 +1,28 @@
 """Precios de Petroecuador: CSV de referencias y lectura del texto de los PDF."""
 
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from lojagas.ingesta.externas import petroecuador
 from lojagas.ingesta.externas.petroecuador import (
+    PAGINA_HISTORICO,
+    RUTA,
     PreciosPetroecuador,
+    buscar_nuevos,
+    enlaces_historico,
     huecos,
     leer_texto_pdf,
+    pendientes,
     resolver_superposiciones,
     validar,
+)
+
+# La tabla real del archivo histórico (1-dic-2026), recortada al contenido
+HISTORICO = (Path(__file__).parents[1] / "fixtures" / "petroecuador_historico.html").read_text(
+    encoding="utf-8"
 )
 
 # Fragmentos con el formato de los PDF reales: coma decimal y año solo al final (2026),
@@ -154,7 +166,7 @@ def test_periodo_irregular_a_mitad_de_mes_no_deja_hueco():
 
 
 def test_csv_del_repo_es_valido_y_se_recorta_en_el_periodo():
-    df = PreciosPetroecuador().extraer("2026-05-01")
+    df = PreciosPetroecuador(get=None).extraer("2026-05-01")  # solo el CSV, sin internet
     assert len(df) > 0
     # El período que empieza el 12 de mayo ya rige en mayo; el de junio todavía no
     assert df["vigencia_desde"].max() == pd.Timestamp("2026-05-12")
@@ -162,3 +174,88 @@ def test_csv_del_repo_es_valido_y_se_recorta_en_el_periodo():
 
 def test_declara_disponibilidad():
     assert PreciosPetroecuador.disponible_desde_dias == 0
+
+
+# --- Descarga automática desde el archivo histórico -----------------------------------
+
+TEXTO_DIC_2026 = """PERIODO DE VIGENCIA: DEL 12 DE DICIEMBRE DE 2026 AL 11 DE ENERO DE 2027
+(Incluye el 15% del I.V.A.)
+DIESEL PREMIUM INDUSTRIAL Galones $ 5,700000
+GAS LICUADO DE PETROLEO (GLP) INDUSTRIAL Kilogramos $ 1,100000"""
+URL_DIC = "https://www.eppetroecuador.ec/wp-content/uploads/2026/12/ESTRUCTURA-DICIEMBRE-2026.pdf"
+
+
+def _base():
+    return validar(pd.read_csv(RUTA, parse_dates=["vigencia_desde", "vigencia_hasta"]))
+
+
+def _con_diciembre(pagina):
+    # Como la publicará Petroecuador: el enlace de diciembre en la celda vacía de 2026
+    vacia = '<td class="has-text-align-center" data-align="center">\xa0</td>'
+    assert vacia in pagina
+    enlace = f'<a href="{URL_DIC}">Diciembre</a>'
+    return pagina.replace(vacia, vacia.replace("\xa0", enlace), 1)
+
+
+def test_enlaces_del_historico_por_anio_y_mes():
+    enlaces = enlaces_historico(HISTORICO)
+    assert len(enlaces) == 110  # 2018-2026, con los meses de dos PDF
+    assert enlaces[0][:2] == (date(2026, 1, 1), "Enero")
+    textos = {(e[0], e[1]) for e in enlaces}
+    assert (date(2025, 5, 1), "Mayo (3)") in textos
+    assert (date(2024, 6, 1), "Junio (2)") in textos
+
+
+def test_pendientes_solo_los_meses_que_faltan():
+    enlaces = enlaces_historico(HISTORICO)
+    assert pendientes(enlaces, _base()) == []  # el CSV llega a noviembre de 2026
+    hasta_septiembre = _base()[lambda d: d["vigencia_desde"] < "2026-10-01"]
+    faltan = pendientes(enlaces, hasta_septiembre)
+    assert [(e[0], e[1]) for e in faltan] == [
+        (date(2026, 10, 1), "Octubre"),
+        (date(2026, 11, 1), "Noviembre"),
+    ]
+
+
+def _get_falso(paginas):
+    pedidas = []
+
+    def get(url):
+        pedidas.append(url)
+        return paginas[url].encode()
+
+    return get, pedidas
+
+
+def test_buscar_nuevos_descarga_solo_el_pdf_nuevo(monkeypatch):
+    monkeypatch.setattr(petroecuador, "_texto_pdf", lambda contenido: contenido.decode())
+    get, pedidas = _get_falso(
+        {PAGINA_HISTORICO: _con_diciembre(HISTORICO), URL_DIC: TEXTO_DIC_2026}
+    )
+    nuevos = buscar_nuevos(_base(), get)
+    assert pedidas == [PAGINA_HISTORICO, URL_DIC]
+    assert nuevos["vigencia_desde"].tolist() == [pd.Timestamp("2026-12-12")]
+    assert nuevos["fuente_url"].tolist() == [URL_DIC]
+
+
+def test_pdf_ilegible_se_omite(monkeypatch):
+    monkeypatch.setattr(petroecuador, "_texto_pdf", lambda contenido: contenido.decode())
+    get, _ = _get_falso({PAGINA_HISTORICO: _con_diciembre(HISTORICO), URL_DIC: "otro documento"})
+    assert buscar_nuevos(_base(), get).empty
+
+
+def test_extraer_suma_el_periodo_nuevo(monkeypatch):
+    monkeypatch.setattr(petroecuador, "_texto_pdf", lambda contenido: contenido.decode())
+    get, _ = _get_falso({PAGINA_HISTORICO: _con_diciembre(HISTORICO), URL_DIC: TEXTO_DIC_2026})
+    df = PreciosPetroecuador(get=get).extraer("2026-12-01")
+    assert df["vigencia_desde"].max() == pd.Timestamp("2026-12-12")
+    assert df.iloc[-1]["glp_industrial_usd_kg"] == pytest.approx(1.1)
+
+
+def test_si_el_sitio_falla_sigue_con_el_csv(caplog):
+    def get(url):
+        raise ConnectionError("sin conexión")
+
+    df = PreciosPetroecuador(get=get).extraer("2026-12-01")
+    assert df["vigencia_desde"].max() == pd.Timestamp("2026-11-12")
+    assert "uso el CSV" in caplog.text

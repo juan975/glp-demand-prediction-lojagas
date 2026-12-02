@@ -1,9 +1,14 @@
 """Lee PDF de "estructura de precios" de Petroecuador y agrega las filas al CSV de referencias.
 
-Uso (desde la raíz del repo, con los PDF ya descargados de eppetroecuador.ec):
+Uso (desde la raíz del repo):
 
-    uv run python scripts/precios_petroecuador.py carpeta_con_pdfs/*.pdf
-    uv run python scripts/precios_petroecuador.py --escribir carpeta_con_pdfs/*.pdf
+    uv run python scripts/precios_petroecuador.py --descargar             # busca PDF nuevos
+    uv run python scripts/precios_petroecuador.py --descargar --escribir  # y los agrega
+    uv run python scripts/precios_petroecuador.py --escribir carpeta_con_pdfs/*.pdf  # a mano
+
+Con --descargar revisa el archivo histórico de Petroecuador y lee los PDF de los meses que el
+CSV todavía no tiene (lo mismo que hace la ingesta en cada corrida). La ingesta ya los usa sin
+esto; actualizar el CSV del repo sirve de respaldo y para la cita en la tesis.
 
 Sin --escribir solo muestra lo que encontró. Con --escribir agrega al CSV los períodos que no
 estaban (nunca reemplaza uno existente) y lo deja ordenado. Al final lista los períodos que
@@ -28,6 +33,7 @@ import pdfplumber
 from lojagas.ingesta.externas.petroecuador import (
     COLUMNAS,
     RUTA,
+    buscar_nuevos,
     huecos,
     leer_texto_pdf,
     resolver_superposiciones,
@@ -48,7 +54,10 @@ def _url_origen(pdf: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("pdfs", nargs="+", type=Path)
+    parser.add_argument("pdfs", nargs="*", type=Path)
+    parser.add_argument(
+        "--descargar", action="store_true", help="buscar PDF nuevos en el archivo histórico"
+    )
     parser.add_argument("--escribir", action="store_true", help="agregar las filas nuevas al CSV")
     args = parser.parse_args()
 
@@ -70,6 +79,17 @@ def main() -> int:
         )
 
     actual = pd.read_csv(RUTA, parse_dates=["vigencia_desde", "vigencia_hasta"])
+    if args.descargar:
+        descargadas = buscar_nuevos(validar(actual))
+        for fila in descargadas.to_dict("records"):
+            print(
+                f"{fila['vigencia_desde']:%Y-%m-%d} → {fila['vigencia_hasta']:%Y-%m-%d}  "
+                f"GLP {fila['glp_industrial_usd_kg']:.6f}  diésel "
+                f"{fila['diesel_premium_industrial_usd_gal']:.6f}  ({fila['fuente_url']})"
+            )
+            filas.append(fila)
+        if descargadas.empty:
+            print("El archivo histórico no tiene PDF nuevos.")
     nuevas = pd.DataFrame(filas, columns=COLUMNAS)
     if not nuevas.empty:
         nuevas[["vigencia_desde", "vigencia_hasta"]] = nuevas[

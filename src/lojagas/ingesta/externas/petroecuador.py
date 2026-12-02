@@ -6,11 +6,15 @@ por decreto (0,1935 y 0,11 USD/kg desde 2024): no varían y no aportan al modelo
 
 Petroecuador publica un PDF por período de vigencia, casi siempre del día 12 de un mes al 11
 del siguiente, con nombres de archivo sin patrón fijo. El archivo histórico está en
-https://www.eppetroecuador.ec/?p=20421 (Precios de venta de combustibles → Otros), una tabla
-de año × mes con un enlace por PDF. Por eso la fuente es un CSV versionado en
-referencias/precios_petroecuador.csv (una fila por período, con la URL del PDF de origen) y
-no una descarga automática. Para agregar períodos: scripts/precios_petroecuador.py lee los
-PDF descargados y devuelve las filas.
+https://www.eppetroecuador.ec/?p=20421 (Histórico de precios a nivel de terminal), una tabla
+de año × mes con un enlace por PDF (a veces dos en un mes, como "Mayo (3)").
+
+Cada corrida parte del CSV versionado en referencias/precios_petroecuador.csv (una fila por
+período, con la URL del PDF de origen) y busca en esa tabla los PDF de los meses que el CSV
+todavía no tiene: los descarga, los lee y los suma. Si el sitio no responde o un PDF no se
+puede leer, sigue con el CSV y lo deja en el log (como ERA5-Land con Copernicus): la predicción
+no se frena. El CSV se actualiza de vez en cuando con scripts/precios_petroecuador.py
+--descargar --escribir, sin apuro.
 
 Raw guarda los períodos tal cual (con IVA, que pasó del 12 % al 15 % en abril de 2024; el
 ratio no cambia porque afecta a los dos precios). El promedio de cada mes calendario,
@@ -22,14 +26,22 @@ cerrar un mes ya se conocen todos sus precios (disponible_desde_dias = 0).
 
 from __future__ import annotations
 
+import html
+import io
+import logging
 import os
 import re
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 
+log = logging.getLogger(__name__)
+
 RUTA = Path(os.environ.get("LOJAGAS_REFERENCIAS", "referencias")) / "precios_petroecuador.csv"
+PAGINA_HISTORICO = "https://www.eppetroecuador.ec/?p=20421"
+MAX_DESCARGAS = 6  # por corrida; en un mes normal hay uno o dos PDF nuevos
 PRECIOS = ["glp_industrial_usd_kg", "diesel_premium_industrial_usd_gal"]
 COLUMNAS = ["vigencia_desde", "vigencia_hasta", *PRECIOS, "iva_pct", "fuente_url"]
 
@@ -146,15 +158,109 @@ def leer_texto_pdf(texto: str, fuente_url: str = "") -> dict:
     }
 
 
+def enlaces_historico(pagina: str) -> list[tuple[date, str, str]]:
+    """Tabla del archivo histórico → (primer día del mes, texto del enlace, URL) por PDF.
+
+    Cada fila de la tabla es un año (la primera celda, en negrita) y cada enlace lleva el
+    nombre del mes ("Mayo", "Mayo (3)"). Función pura: se prueba con la página guardada.
+    """
+    enlaces = []
+    for fila in re.findall(r"<tr[^>]*>(.*?)</tr>", pagina, flags=re.S | re.I):
+        anio = re.search(r"<strong>\s*(20\d{2})\s*</strong>", fila)
+        if not anio:
+            continue
+        for url, texto in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', fila, flags=re.S):
+            texto = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", texto)).split())
+            mes = MESES.get(texto.split(" ")[0].upper()) if texto else None
+            if mes:
+                enlaces.append((date(int(anio.group(1)), mes, 1), texto, html.unescape(url)))
+    return enlaces
+
+
+def pendientes(enlaces: list[tuple[date, str, str]], base: pd.DataFrame) -> list[tuple]:
+    """Enlaces de meses que el CSV todavía no cubre: desde el mes del último período en adelante.
+
+    Se mira también el mes del último período porque a veces hay un segundo PDF a mitad de
+    mes ("Junio (2)" de 2024, por el Decreto 308). Un enlace cuya URL ya está en el CSV se salta.
+    """
+    if base.empty:
+        return enlaces
+    ultimo = pd.Timestamp(base["vigencia_desde"].max())
+    desde = date(ultimo.year, ultimo.month, 1)
+    conocidas = set(base["fuente_url"].dropna())
+    return [e for e in enlaces if e[0] >= desde and e[2] not in conocidas]
+
+
+def _get(url: str) -> bytes:
+    """Única función que sale a internet."""
+    import requests
+
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (lojagas-ingesta)"}, timeout=60)
+    r.raise_for_status()
+    return r.content
+
+
+def _texto_pdf(contenido: bytes) -> str:
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(contenido)) as doc:
+        return "\n".join(p.extract_text() or "" for p in doc.pages)
+
+
+def buscar_nuevos(base: pd.DataFrame, get: Callable[[str], bytes] = _get) -> pd.DataFrame:
+    """Períodos nuevos publicados en el archivo histórico que no están en `base`."""
+    candidatos = pendientes(
+        enlaces_historico(get(PAGINA_HISTORICO).decode("utf-8", "replace")), base
+    )
+    if len(candidatos) > MAX_DESCARGAS:
+        log.warning(
+            "Petroecuador: %d PDF pendientes, se leen los %d primeros",
+            len(candidatos),
+            MAX_DESCARGAS,
+        )
+    filas = []
+    for _, texto, url in candidatos[:MAX_DESCARGAS]:
+        try:
+            filas.append(leer_texto_pdf(_texto_pdf(get(url)), fuente_url=url))
+        except Exception as e:  # un PDF raro no frena a los demás ni a la predicción
+            log.warning("Petroecuador: no se pudo leer %s (%s): %s", texto, url, e)
+    nuevos = pd.DataFrame(filas, columns=COLUMNAS)
+    for c in ("vigencia_desde", "vigencia_hasta"):
+        nuevos[c] = pd.to_datetime(nuevos[c])
+    # El mismo período publicado dos veces (p. ej., "Mayo (3)" de 2025) o ya presente en el CSV
+    nuevos = nuevos[~nuevos["vigencia_desde"].isin(base["vigencia_desde"])]
+    return nuevos.drop_duplicates("vigencia_desde").reset_index(drop=True)
+
+
+def combinar(base: pd.DataFrame, nuevos: pd.DataFrame) -> pd.DataFrame:
+    if nuevos.empty:
+        return validar(base)
+    return validar(resolver_superposiciones(pd.concat([base, nuevos], ignore_index=True)))
+
+
 class PreciosPetroecuador:
     nombre = "petroecuador_precios"
     disponible_desde_dias = 0  # el PDF sale hacia el día 11, antes de su período
 
-    def __init__(self, ruta: Path = RUTA) -> None:
+    def __init__(self, ruta: Path = RUTA, get: Callable[[str], bytes] | None = _get) -> None:
         self.ruta = ruta
+        self.get = get  # None: solo el CSV, sin salir a internet
 
     def extraer(self, periodo: str) -> pd.DataFrame:
         """Períodos que empiezan hasta el fin del mes `periodo` (igual que ERA5-Land)."""
-        df = validar(pd.read_csv(self.ruta, parse_dates=["vigencia_desde", "vigencia_hasta"]))
+        base = validar(pd.read_csv(self.ruta, parse_dates=["vigencia_desde", "vigencia_hasta"]))
+        nuevos = pd.DataFrame(columns=COLUMNAS)
+        if self.get is not None:
+            try:
+                nuevos = buscar_nuevos(base, self.get)
+                if not nuevos.empty:
+                    log.info(
+                        "Petroecuador: %d período(s) nuevo(s) del archivo histórico", len(nuevos)
+                    )
+            except Exception as e:  # sitio caído o tabla cambiada: se sigue con el CSV
+                log.warning(
+                    "Petroecuador: no se pudo revisar el archivo histórico (%s); uso el CSV", e
+                )
+        df = combinar(base, nuevos)
         fin_mes = pd.Timestamp(periodo) + pd.offsets.MonthEnd(0)
         return df[df["vigencia_desde"] <= fin_mes].reset_index(drop=True)
