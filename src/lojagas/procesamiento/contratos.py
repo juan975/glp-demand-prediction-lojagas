@@ -66,7 +66,8 @@ clima_mensual_curated = pa.DataFrameSchema(
         "preliminar": pa.Column(bool),
         # Sin años de la normal 1991-2020 en Raw no hay anomalía
         "temp_anom_c": pa.Column(float, nullable=True),
-        "precip_anom_mm": pa.Column(float, nullable=True),
+        # Fracción frente a la normal: −1 es un mes sin lluvia
+        "precip_anom_rel": pa.Column(float, pa.Check.ge(-1), nullable=True),
     },
     unique=["mes", "provincia"],
     strict=True,
@@ -93,6 +94,36 @@ precios_mag_mensual_curated = pa.DataFrameSchema(
         "precio_usd": pa.Column(float, pa.Check.gt(0)),
     },
     unique=["mes", "provincia", "producto"],
+    strict=True,
+    coerce=True,
+)
+
+alertas_vias_curated = pa.DataFrameSchema(
+    {
+        "fecha": pa.Column("datetime64[ns]"),
+        "corredor": pa.Column(str),
+        "nivel": pa.Column(int, pa.Check.in_range(0, 3)),
+        "nivel_texto": pa.Column(str, pa.Check.isin(["verde", "amarillo", "naranja", "rojo"])),
+        "dias_en_nivel": pa.Column(int, pa.Check.ge(1)),
+        "tramo": pa.Column(str, nullable=True),
+        "estado": pa.Column(str, nullable=True),
+        "observaciones": pa.Column(str, nullable=True),
+    },
+    unique=["fecha", "corredor"],
+    strict=True,
+    coerce=True,
+)
+
+vias_mensual_curated = pa.DataFrameSchema(
+    {
+        "mes": pa.Column("datetime64[ns]"),
+        "corredor": pa.Column(str),
+        "dias_con_foto": pa.Column(int, pa.Check.in_range(1, 31)),
+        "dias_rojo": pa.Column(int, pa.Check.ge(0)),
+        "dias_naranja": pa.Column(int, pa.Check.ge(0)),
+        "dias_amarillo": pa.Column(int, pa.Check.ge(0)),
+    },
+    unique=["mes", "corredor"],
     strict=True,
     coerce=True,
 )
