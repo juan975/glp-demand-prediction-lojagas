@@ -11,8 +11,9 @@ from collections.abc import Callable
 
 from sklearn.base import RegressorMixin
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import ElasticNet, Lasso, Ridge
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from lojagas.ml.modelos.baselines import EstacionalIngenuo, Ingenuo
@@ -60,9 +61,26 @@ CATALOGO: dict[str, Callable[[], RegressorMixin]] = {
 BASELINES = ("ingenuo", "estacional_ingenuo")
 
 
-def crear(nombre: str, horizonte: int) -> RegressorMixin:
-    """Modelo nuevo para un fold. Los que dependen del horizonte (el ingenuo) lo reciben aquí."""
+def con_imputacion(modelo: RegressorMixin) -> Pipeline:
+    """El modelo precedido de un imputador por la mediana, ajustado dentro del fold.
+
+    Para variables externas con meses faltantes (p. ej., el MAG no publica precios de la
+    provincia en enero y febrero). La mediana sale solo de las filas de entrenamiento, así que
+    no hay fuga hacia el mes de prueba. Una columna sin ningún valor en el entrenamiento se
+    descarta en ese fold. La salida sigue siendo un DataFrame: los baselines leen sus columnas
+    por nombre.
+    """
+    return Pipeline([("imputar", SimpleImputer(strategy="median")), ("modelo", modelo)]).set_output(
+        transform="pandas"
+    )
+
+
+def crear(nombre: str, horizonte: int, *, imputar: bool = False) -> RegressorMixin:
+    """Modelo nuevo para un fold. Los que dependen del horizonte (el ingenuo) lo reciben aquí.
+
+    Con `imputar`, el modelo tolera faltantes en las variables (ver `con_imputacion`).
+    """
     modelo = CATALOGO[nombre]()
     if "horizonte" in modelo.get_params():
         modelo.set_params(horizonte=horizonte)
-    return modelo
+    return con_imputacion(modelo) if imputar else modelo
