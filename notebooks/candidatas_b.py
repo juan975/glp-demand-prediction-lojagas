@@ -20,6 +20,22 @@ para decidir nada hasta que haya al menos `MESES_MINIMOS` meses.
 
 **Regla de la prueba prospectiva**, fijada hoy: una candidata reemplaza a A en el doméstico solo
 si baja el WAPE y la prueba pareada de Wilcoxon da p < 0,05 / 3 (tres candidatas).
+
+**Parte 3, métodos por segmento (declarados el 8 de diciembre de 2026).** El notebook 06, con la
+serie hasta noviembre de 2026, dejó dos dudas que solo pueden resolver meses nuevos: en el
+doméstico, A gana en los 21 meses de prueba pero pierde en los 7 últimos frente al estacional
+ajustado por días; y en el industrial, la media de 12 meses y la combinación estacional + A
+(notebooks 08, 10 y 14) quedaron por debajo del método vigente sin ser significativas. Junto con
+A y las candidatas se registran, para todos los segmentos, cuatro métodos sin variables externas:
+el estacional ajustado por días, la media de 12 meses, el perfil estacional promedio (notebook
+14) y el promedio del estacional ajustado y A.
+
+**Regla de los métodos**, fijada hoy: en cada segmento con alternativas (`ALTERNATIVAS`), una
+alternativa reemplaza al método vigente (`VIGENTE`) solo si baja el WAPE y Wilcoxon da
+p < 0,05 / número de alternativas del segmento, con al menos `MESES_MINIMOS` meses. El
+agroindustrial no tiene alternativas declaradas: se registra para seguir su error.
+
+El registro guarda los tres segmentos, aunque la tabla se llame `prospectivo_domestico`.
 """
 
 from __future__ import annotations
@@ -48,6 +64,16 @@ TABLA_FEATURES = "demanda_mensual"
 TABLA_REGISTRO = "prospectivo_domestico"
 MESES_MINIMOS = 12
 ALFA = 0.05
+
+FECHA_DECLARACION_METODOS = "2026-12-08"
+ESTACIONAL = "estacional_dias"
+MEDIA_12 = "media_12"
+PERFIL = "perfil_promedio"
+COMBINADA = "estacional + A"
+METODOS = (ESTACIONAL, MEDIA_12, PERFIL, COMBINADA)
+ANIOS_PERFIL = 3
+VIGENTE = {"agroindustrial": ESTACIONAL, "domestico": A, "industrial": ESTACIONAL}
+ALTERNATIVAS = {"domestico": [ESTACIONAL, PERFIL], "industrial": [MEDIA_12, COMBINADA]}
 
 
 # --- Datos -------------------------------------------------------------------------------
@@ -138,14 +164,36 @@ def _extender(serie: pd.DataFrame, horizonte: int) -> pd.DataFrame:
     return ext
 
 
+def perfil_promedio(serie: pd.DataFrame, horizonte: int = exp_a.HORIZONTE) -> pd.Series:
+    """Perfil estacional promedio, con la misma definición que `metodos_agro.perfil_promedio`
+    (notebook 14): el índice del mismo mes en hasta tres años anteriores (ventas por día de venta
+    sobre el nivel conocido al pronosticarlo), por el nivel actual y los días de venta del mes."""
+    out = pd.Series(np.nan, index=serie.index, name=PERFIL)
+    for _, g in serie.groupby("segmento"):
+        g = g.sort_values("mes")
+        tasa = g["toneladas"] / g["dias_equiv"]
+        nivel = tasa.shift(horizonte).rolling(12).mean()
+        indice = tasa / nivel
+        indices = pd.concat([indice.shift(12 * k) for k in range(1, ANIOS_PERFIL + 1)], axis=1)
+        out.loc[g.index] = (indices.mean(axis=1, skipna=True) * nivel * g["dias_equiv"]).to_numpy()
+    return out
+
+
 def pronosticos(
     serie: pd.DataFrame, ext: pd.DataFrame, horizonte: int = exp_a.HORIZONTE
 ) -> pd.DataFrame:
-    """Pronóstico de A y de cada candidata para el mes objetivo (último observado + horizonte),
-    entrenando con todos los meses cerrados. Una fila por modelo y segmento."""
+    """Pronóstico de A, de cada candidata y de los métodos sin aprendizaje para el mes objetivo
+    (último observado + horizonte), entrenando con todos los meses cerrados. Una fila por modelo
+    y segmento."""
     objetivo = serie["mes"].max() + pd.DateOffset(months=horizonte)
-    df = exp_a.construir(_extender(serie, horizonte), horizonte)
-    df = df.merge(ext, on=["mes", "segmento"], how="left")
+    extendida = _extender(serie, horizonte)
+    perfil = extendida[["mes", "segmento"]].assign(
+        **{PERFIL: perfil_promedio(extendida, horizonte)}
+    )
+    df = exp_a.construir(extendida, horizonte)
+    df = df.merge(ext, on=["mes", "segmento"], how="left").merge(
+        perfil, on=["mes", "segmento"], how="left", validate="one_to_one"
+    )
     filas = []
     for nombre, features in variantes().items():
         necesarias = [*features, "y_rel", "nivel"]
@@ -168,6 +216,24 @@ def pronosticos(
                     "meses_entrenamiento": g["mes"].nunique(),
                 }
             )
+    out = pd.DataFrame(filas)
+    a = out[out["modelo"] == A].set_index("segmento")["pred"]
+    for _, fila in df[df["mes"] == objetivo].iterrows():
+        seg = fila["segmento"]
+        valores = {ESTACIONAL: fila[ESTACIONAL], MEDIA_12: fila[MEDIA_12], PERFIL: fila[PERFIL]}
+        valores[COMBINADA] = (fila[ESTACIONAL] + a[seg]) / 2 if seg in a.index else np.nan
+        for nombre, pred in valores.items():
+            if pd.notna(pred):
+                filas.append(
+                    {
+                        "mes_objetivo": objetivo,
+                        "ultimo_mes_cerrado": serie["mes"].max(),
+                        "segmento": seg,
+                        "modelo": nombre,
+                        "pred": float(pred),
+                        "meses_entrenamiento": np.nan,
+                    }
+                )
     return pd.DataFrame(filas)
 
 
@@ -180,6 +246,7 @@ def registrar(raiz: Path | None = None) -> pd.DataFrame:
         registrado_en=datetime.now(UTC).isoformat(timespec="seconds"),
         declaracion=FECHA_DECLARACION,
     )
+    nuevos.loc[nuevos["modelo"].isin(METODOS), "declaracion"] = FECHA_DECLARACION_METODOS
     if lakehouse.ruta_tabla(raiz, "predicciones", TABLA_REGISTRO).exists():
         previos = lakehouse.leer(raiz, "predicciones", TABLA_REGISTRO)
         ya = set(pd.to_datetime(previos["mes_objetivo"]))
@@ -233,6 +300,46 @@ def evaluar(raiz: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame | None
     return ev, pd.DataFrame(filas).set_index("candidata")
 
 
+def decidir_metodos(ev: pd.DataFrame) -> pd.DataFrame | None:
+    """Regla de los métodos por segmento sobre lo registrado y ya evaluado. `None` mientras ningún
+    segmento con alternativas tenga `MESES_MINIMOS` meses."""
+    from scipy.stats import wilcoxon
+
+    filas = []
+    for seg, alternativas in ALTERNATIVAS.items():
+        g = ev[ev["segmento"] == seg]
+        meses = g["mes_objetivo"].nunique()
+        if meses < MESES_MINIMOS:
+            continue
+        err = g.assign(ae=(g["pred"] - g["y"]).abs()).pivot_table(
+            index="mes_objetivo", columns="modelo", values="ae"
+        )
+        y = g.groupby("mes_objetivo")["y"].first()
+        vigente = VIGENTE[seg]
+        umbral = ALFA / len(alternativas)
+        for alt in alternativas:
+            dif = (err[vigente] - err[alt]).dropna()
+            p = wilcoxon(dif).pvalue if (dif != 0).any() else np.nan
+            wape_v = err.loc[dif.index, vigente].sum() / y.loc[dif.index].sum() * 100
+            wape_a = err.loc[dif.index, alt].sum() / y.loc[dif.index].sum() * 100
+            filas.append(
+                {
+                    "segmento": seg,
+                    "vigente": vigente,
+                    "alternativa": alt,
+                    "meses": len(dif),
+                    "wape_vigente": wape_v,
+                    "wape_alternativa": wape_a,
+                    "mejora_%": (wape_v - wape_a) / wape_v * 100,
+                    "meses_en_que_gana": int((dif > 0).sum()),
+                    "p_wilcoxon": p,
+                    "umbral_p": umbral,
+                    "se_adopta": bool(wape_a < wape_v and p < umbral),
+                }
+            )
+    return pd.DataFrame(filas).set_index(["segmento", "alternativa"]) if filas else None
+
+
 if __name__ == "__main__":
     import sys
 
@@ -240,6 +347,9 @@ if __name__ == "__main__":
         filas, decision = evaluar()
         print(f"Meses evaluados: {filas['mes_objetivo'].nunique() if len(filas) else 0}")
         print(decision if decision is not None else f"Faltan meses (mínimo {MESES_MINIMOS}).")
+        metodos = decidir_metodos(filas) if len(filas) else None
+        if metodos is not None:
+            print(metodos)
     else:
         nuevos = registrar()
         if len(nuevos):
