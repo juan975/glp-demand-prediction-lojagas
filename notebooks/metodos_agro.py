@@ -38,7 +38,7 @@ COMB_2 = "estacional + A"
 COMB_3 = "estacional + perfil + A"
 CANDIDATOS = [PERFIL, COMB_2, COMB_3]
 ANIOS_MAXIMOS = 3
-FAMILIA, MODO, ESCALA = "ridge", "por_segmento", "relativa"  # la A del notebook 08
+FAMILIA, MODO, ESCALA = "elastic_net", "por_segmento", "relativa"  # la A del notebook 08
 
 
 def perfil_promedio(serie: pd.DataFrame, horizonte: int = exp_a.HORIZONTE) -> pd.Series:
