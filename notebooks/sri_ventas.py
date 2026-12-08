@@ -129,13 +129,13 @@ def evaluar(serie_glp: pd.DataFrame, vars_sri: pd.DataFrame) -> pd.DataFrame:
     datos = exp_a.tabla_modelado(serie_glp).merge(vars_sri.reset_index(), on="mes", how="left")
     base = exp_a.variables("relativa")
     kw = {"modo": "por_segmento", "escala": "relativa"}
-    partes = [exp_a.evaluar("ridge", datos, features=base, **kw).assign(modelo=A)]
+    partes = [exp_a.evaluar("elastic_net", datos, features=base, **kw).assign(modelo=A)]
     for seg, (nombre, col) in VARIANTES.items():
         p = exp_a.evaluar(
-            "ridge",
+            "elastic_net",
             datos,
             features=[*base, col],
-            fabrica=lambda: con_imputacion(exp_a.crear_modelo("ridge", exp_a.HORIZONTE)),
+            fabrica=lambda: con_imputacion(exp_a.crear_modelo("elastic_net", exp_a.HORIZONTE)),
             **kw,
         )
         partes.append(p[p["segmento"] == seg].assign(modelo=nombre))
