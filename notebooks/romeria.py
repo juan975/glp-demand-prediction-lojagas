@@ -234,8 +234,8 @@ def evaluar_modelo(raiz: Path | None = None) -> pd.DataFrame:
     kw = {"modo": "por_segmento", "escala": "relativa"}
     return pd.concat(
         [
-            exp_a.evaluar("ridge", datos, features=base, **kw).assign(modelo=A),
-            exp_a.evaluar("ridge", datos, features=[*base, f"{VARIABLE}_rel"], **kw).assign(
+            exp_a.evaluar("elastic_net", datos, features=base, **kw).assign(modelo=A),
+            exp_a.evaluar("elastic_net", datos, features=[*base, f"{VARIABLE}_rel"], **kw).assign(
                 modelo=VARIANTE
             ),
         ],
