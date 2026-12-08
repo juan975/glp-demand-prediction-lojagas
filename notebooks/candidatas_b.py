@@ -43,7 +43,7 @@ CANDIDATAS = {
     "A + ratio GLP/diésel": [RATIO],
     "A + las dos": [TEMPERATURA, RATIO],
 }
-FAMILIA, MODO, ESCALA = "ridge", "por_segmento", "relativa"  # la A del notebook 08
+FAMILIA, MODO, ESCALA = "elastic_net", "por_segmento", "relativa"  # la A del notebook 08
 TABLA_FEATURES = "demanda_mensual"
 TABLA_REGISTRO = "prospectivo_domestico"
 MESES_MINIMOS = 12
