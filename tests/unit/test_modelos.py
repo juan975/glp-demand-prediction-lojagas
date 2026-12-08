@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -68,3 +69,49 @@ def test_ridge_corre_en_walk_forward(serie_mensual):
     ]
     folds = validacion_cruzada("ridge", df, feats, horizonte=H, min_entrenamiento=12)
     assert len(folds) > 0 and folds["wape"].notna().all()
+
+
+def _con_externa(serie, faltan_meses=(1, 2)):
+    """Variable externa que falta en enero y febrero, como los precios del MAG."""
+    df = _features(serie)
+    df["externa"] = np.where(df["mes"].dt.month.isin(faltan_meses), np.nan, df["mes_sin"])
+    return df
+
+
+def test_opcionales_no_borran_los_meses_con_faltantes(serie_mensual):
+    df = _con_externa(serie_mensual)
+    feats = ["lag_12", "media_3", "mes_sin", "externa"]
+    sin_opcionales = validacion_cruzada("ridge", df, feats, horizonte=H, min_entrenamiento=12)
+    con_opcionales = validacion_cruzada(
+        "ridge", df, feats, horizonte=H, min_entrenamiento=12, opcionales=["externa"]
+    )
+    base = validacion_cruzada("ridge", df, feats[:-1], horizonte=H, min_entrenamiento=12)
+    # Con opcionales se prueba en los mismos meses que sin la variable externa
+    assert con_opcionales["mes_prueba"].tolist() == base["mes_prueba"].tolist()
+    meses = pd.to_datetime(sin_opcionales["mes_prueba"]).dt.month
+    assert not meses.isin([1, 2]).any()  # el dropna los había borrado
+    assert con_opcionales[["wape", "mae"]].notna().all().all()
+
+
+@pytest.mark.parametrize("nombre", ["estacional_ingenuo", "ridge", "random_forest"])
+def test_todos_los_modelos_aceptan_faltantes_con_imputacion(serie_mensual, nombre):
+    df = _con_externa(serie_mensual)
+    feats = ["lag_12", "media_3", "externa"]
+    folds = validacion_cruzada(
+        nombre, df, feats, horizonte=H, min_entrenamiento=12, opcionales=["externa"]
+    )
+    assert folds["wape"].notna().all()
+
+
+def test_la_imputacion_usa_solo_el_entrenamiento():
+    entrenamiento = pd.DataFrame({"x": [1.0, 2.0, 3.0]})
+    prueba = pd.DataFrame({"x": [np.nan, 100.0]})
+    modelo = crear("ridge", H, imputar=True).fit(entrenamiento, [1.0, 2.0, 3.0])
+    imputado = modelo.named_steps["imputar"].transform(prueba)
+    assert imputado["x"].tolist() == [2.0, 100.0]  # mediana del entrenamiento, no de la prueba
+
+
+def test_opcionales_deben_estar_en_features(serie_mensual):
+    df = _con_externa(serie_mensual)
+    with pytest.raises(ValueError, match="opcionales"):
+        validacion_cruzada("ridge", df, ["lag_12"], horizonte=H, opcionales=["externa"])

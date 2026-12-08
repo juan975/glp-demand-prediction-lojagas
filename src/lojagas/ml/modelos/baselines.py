@@ -18,6 +18,9 @@ class _BaselineLag(BaseEstimator, RegressorMixin):
     def fit(self, X: pd.DataFrame, y=None):
         if self._columna() not in X.columns:
             raise ValueError(f"El baseline necesita la feature '{self._columna()}'")
+        # Atributo de ajuste (termina en _): sklearn lo usa para saber que ya pasó por fit,
+        # p. ej., dentro del Pipeline de con_imputacion
+        self.columna_ = self._columna()
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:

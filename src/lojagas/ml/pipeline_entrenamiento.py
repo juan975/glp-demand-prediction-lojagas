@@ -29,16 +29,28 @@ def validacion_cruzada(
     horizonte: int,
     target: str = "toneladas",
     min_entrenamiento: int = 24,
+    opcionales: list[str] | tuple[str, ...] = (),
 ) -> pd.DataFrame:
-    """Métricas por fold. Función pura: se testea sin MLflow."""
+    """Métricas por fold. Función pura: se testea sin MLflow.
+
+    Las filas con algún faltante en el target o en `features` se descartan, salvo en las
+    variables de `opcionales`: esas pueden faltar y se imputan dentro de cada fold con la
+    mediana del entrenamiento. Es para las fuentes externas con huecos (los precios del MAG
+    faltan en enero y febrero): sin esto, el `dropna` borraría esos meses del walk-forward y
+    las configuraciones A y B ya no se evaluarían sobre los mismos meses.
+    """
     fuga = lags_no_disponibles(features, horizonte)
     if fuga:
         raise ValueError(f"Features no disponibles con horizonte {horizonte}: {fuga}")
-    datos = df.dropna(subset=features + [target]).reset_index(drop=True)
+    ajenas = sorted(set(opcionales) - set(features))
+    if ajenas:
+        raise ValueError(f"Las variables opcionales no están en features: {ajenas}")
+    obligatorias = [f for f in features if f not in opcionales]
+    datos = df.dropna(subset=obligatorias + [target]).reset_index(drop=True)
     filas = []
     folds = particiones(datos["mes"], min_entrenamiento, horizonte=horizonte)
     for k, (idx_tr, idx_te) in enumerate(folds):
-        modelo = crear(nombre, horizonte)
+        modelo = crear(nombre, horizonte, imputar=bool(opcionales))
         modelo.fit(datos.loc[idx_tr, features], datos.loc[idx_tr, target])
         pred = modelo.predict(datos.loc[idx_te, features])
         fila = metricas.calcular(datos.loc[idx_te, target], pred)
@@ -47,7 +59,13 @@ def validacion_cruzada(
     return pd.DataFrame(filas)
 
 
-def entrenar(df: pd.DataFrame, features: list[str], cfg: Config, versiones_delta: dict) -> str:
+def entrenar(
+    df: pd.DataFrame,
+    features: list[str],
+    cfg: Config,
+    versiones_delta: dict,
+    opcionales: list[str] | tuple[str, ...] = (),
+) -> str:
     import mlflow
 
     mlflow.set_tracking_uri(cfg.mlflow_uri)
@@ -57,6 +75,7 @@ def entrenar(df: pd.DataFrame, features: list[str], cfg: Config, versiones_delta
     with mlflow.start_run(run_name="comparacion_candidatos") as padre:
         mlflow.set_tags(etiquetas_corrida(versiones_delta))
         mlflow.log_param("features", ",".join(features))
+        mlflow.log_param("features_opcionales", ",".join(opcionales))
         mlflow.log_param("horizonte_meses", cfg.horizonte_meses)
         for nombre in CATALOGO:
             with mlflow.start_run(run_name=nombre, nested=True):
@@ -66,6 +85,7 @@ def entrenar(df: pd.DataFrame, features: list[str], cfg: Config, versiones_delta
                     features,
                     horizonte=cfg.horizonte_meses,
                     min_entrenamiento=cfg.meses_minimos_entrenamiento,
+                    opcionales=opcionales,
                 )
                 medias = folds.drop(columns=["fold", "mes_prueba"]).mean().to_dict()
                 mlflow.log_metrics({f"{m}_medio": v for m, v in medias.items()})
