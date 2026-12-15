@@ -2,7 +2,7 @@
 
 ![Diagrama de despliegue](diagrama_despliegue.png)
 
-Todo el sistema vive en **un único servidor on-premise de Lojagas**. Sobre él corre un Docker Engine con ocho contenedores lógicos (once reales, ver más abajo), un Data Lakehouse en disco y los directorios que el pipeline usa para trabajar. La decisión de no usar nube está en el [ADR-0001](../../adr/0001-on-premise.md) y se sostiene en los artículos 55 a 59 de la LOPDP: el dataset contiene cédulas, RUC, nombres, direcciones y coordenadas, y sacarlo del país abriría un trámite de transferencia internacional que este proyecto no necesita.
+Todo el sistema vive en **una máquina virtual dedicada dentro del servidor on-premise de Lojagas**: Ubuntu Server 24.04 LTS sin entorno gráfico, con 32 GB de RAM y 3 TB asignados (lo que tiene el servidor y lo que se asigna al proyecto está en el [ADR-0001](../../adr/0001-on-premise.md)). Sobre ella corre un Docker Engine con ocho contenedores lógicos (once reales, ver más abajo), un Data Lakehouse en disco y los directorios que el pipeline usa para trabajar. La decisión de no usar nube está en el [ADR-0001](../../adr/0001-on-premise.md) y se sostiene en los artículos 55 a 59 de la LOPDP: el dataset contiene cédulas, RUC, nombres, direcciones y coordenadas, y sacarlo del país abriría un trámite de transferencia internacional que este proyecto no necesita.
 
 ## Los ocho contenedores
 
@@ -11,7 +11,7 @@ Cuatro son de plataforma y están siempre encendidos:
 | Contenedor | Qué hace |
 |---|---|
 | Docker Socket Proxy | Expone al socket de Docker solo las operaciones que DockerOperator necesita, para que Airflow no lo monte directo. [ADR-0002](../../adr/0002-docker-compose-dockeroperator-proxy.md) |
-| Airflow | API Server, Scheduler y DAG Processor, cada uno en su propio contenedor, más `airflow-init`, que migra la base y termina. El diagrama los agrupa en un solo nodo para que no se vuelva ilegible. En Airflow 3 el *Webserver* ya no existe |
+| Airflow | API Server, Scheduler y DAG Processor, cada uno en su propio contenedor, más `airflow-init`, que migra la base y termina. El diagrama los agrupa en un solo nodo para que no se vuelva ilegible. En Airflow 3 el *Webserver* ya no existe: la interfaz web la sirve el API Server (puerto 8080), que el diagrama dibuja como «Dashboard Airflow» |
 | PostgreSQL | Motor único con `db_airflow` y `db_mlflow`. [ADR-0003](../../adr/0003-postgresql-unico-motor.md) |
 | MLflow | Tracking y Model Registry, con proxy de artefactos. [ADR-0004](../../adr/0004-mlflow-proxy-artefactos.md) |
 
@@ -24,6 +24,27 @@ Tres son efímeros. No corren solos: Airflow los levanta con DockerOperator en c
 | ML | zona Feature | zona Predicciones, `reportes/` y MLflow |
 
 El octavo es el **Contenedor Interfaz**, y es el único aplicativo que permanece encendido. Sirve el tablero de consulta y no hace nada más: no escribe, no lanza procesos y no tiene conexión con ningún otro contenedor.
+
+## Qué monta cada contenedor
+
+Cada contenedor monta solo lo que usa, con el permiso que dibuja el diagrama. Los efímeros reciben sus montajes en `dags/_comun.py` (`MONTAJES`); los permanentes, en `docker-compose.yml`. Todo sale de `${LOJAGAS_DATA_ROOT}` en el servidor, salvo `dags/` (la copia del repositorio) y `airflow_logs`.
+
+| Contenedor | Raw | Curated | Feature | Predicciones | `reportes/` | Otros |
+|---|---|---|---|---|---|---|
+| Ingesta | escritura | — | — | — | — | — |
+| Procesamiento | lectura | escritura | escritura | — | — | — |
+| ML | — | — | lectura | escritura | escritura | MLflow por HTTP |
+| Interfaz | — | — | — | lectura | lectura | — |
+| Airflow | — | — | — | — | — | `dags/` (lectura), `airflow_logs` (escritura) |
+| PostgreSQL | — | — | — | — | — | `pg_data/` |
+| MLflow | — | — | — | — | — | `mlruns/` |
+
+Raw tiene los datos personales tal como salen de Odoo: solo lo ven la ingesta, que lo escribe, y el procesamiento, que lo lee. El contenedor de ML no ve ni Raw ni Curated. La prueba de humo lo comprueba en cada despliegue: el contenedor escribe en Curated, no puede escribir en Raw y no tiene Predicciones.
+
+Dos detalles que el diagrama no muestra:
+
+- **`referencias/` no se monta.** Viaja dentro de las imágenes de Ingesta y Procesamiento (`COPY referencias` en sus Dockerfiles). Así, la versión de los archivos de referencia (mapa de segmentos, calendario, precios) queda fijada por la etiqueta de la imagen, que MLflow guarda en cada corrida (`imagen_tag`). Montarla desde el servidor permitiría cambiarla sin que quede rastro.
+- **`airflow_logs` es un volumen de Docker,** no una carpeta de `${LOJAGAS_DATA_ROOT}`: el respaldo de esa carpeta no lo incluye. Son logs de ejecución; perderlos no afecta los datos ni los modelos.
 
 ## Por qué `generar_reportes.py` vive en el contenedor de ML
 
@@ -45,7 +66,14 @@ La carpeta compartida por SMB que antes cumplía esa función **se retiró** al 
 
 **El administrador** entra por SSH en el puerto 22. Desde ahí opera el servidor y llega por túnel a las interfaces de Airflow y de MLflow, que **no publican ningún puerto**: el túnel apunta a su IP fija en la red interna de Docker (`ssh -L 5000:172.30.0.10:5000 -L 8080:172.30.0.11:8080`). Es a propósito: son las dos consolas que pueden lanzar procesos y promover modelos. Publicarlas aunque sea en `127.0.0.1` las vuelve alcanzables desde las otras redes de Docker; eso se comprobó en la prueba de humo ([ADR-0015](../../adr/0015-segmentacion-red.md)).
 
-**El servidor hacia afuera** sale por HTTPS a las fuentes externas y a la API del ERP Odoo. Son conexiones salientes; nada entra por ahí.
+**El servidor hacia afuera** sale por HTTPS (443) a la API del ERP Odoo y a las fuentes externas. Son conexiones salientes; nada entra por ahí. Son las únicas que el cortafuegos tiene que permitir:
+
+| Destino | Para qué | Si no responde |
+|---|---|---|
+| `lojagasv17.odoo.com` | API de datasets de ventas (ADR-0005) | la corrida se detiene |
+| `cds.climate.copernicus.eu` | clima ERA5-Land | la predicción sigue: el modelo no usa el clima |
+| `ecu911.gob.ec` | estado de las vías (DAG diario) | se pierde la foto de ese día |
+| `www.eppetroecuador.ec` | precios de terminal | la ingesta sigue con el CSV de `referencias/` |
 
 ## Redes
 
@@ -73,7 +101,7 @@ Las tres primeras condiciones se verifican en la demostración: dónde está pub
 ## Qué comprobar antes de dar el despliegue por bueno
 
 1. `docker compose ps` muestra encendidos PostgreSQL, MLflow, el proxy, los tres contenedores de Airflow y la interfaz; `airflow-init` terminado con código 0, y ninguno de los tres efímeros.
-2. El DAG `prueba_humo` termina en `success`: Airflow lanza un contenedor de trabajo, este escribe y lee en el Lakehouse, alcanza MLflow y no ve el proxy.
+2. El DAG `prueba_humo` termina en `success`: Airflow lanza un contenedor de trabajo, este escribe y lee en Curated, no puede escribir en Raw, no tiene Predicciones, alcanza MLflow y no ve el proxy.
 3. `curl` al puerto del tablero funciona desde un equipo de planificación y falla desde fuera de esa subred.
 4. Airflow y MLflow no responden en la IP del servidor; solo por túnel SSH.
 5. Desde el contenedor de la interfaz, MLflow, Airflow, PostgreSQL y el proxy son inalcanzables **por IP**, no solo por nombre. Que no resuelva los nombres no alcanza: la prueba de humo mostró que un servicio con puerto publicado se alcanzaba por IP aunque el nombre no resolviera.

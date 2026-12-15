@@ -1,6 +1,6 @@
 # Trazabilidad arquitectura ↔ código
 
-Esta tabla demuestra la correspondencia entre las vistas del 4+1 (ISO/IEC/IEEE 42010). Los nombres de archivo del **diagrama de despliegue** existen literalmente en el código. Si una fila queda sin código o un archivo queda sin fila, hay una inconsistencia que se corrige en el mismo PR.
+Esta tabla demuestra la correspondencia entre las vistas del 4+1 (ISO/IEC/IEEE 42010). Cada componente del **diagrama de despliegue** tiene su archivo en el código (la correspondencia de nombres está debajo de la tabla). Si una fila queda sin código o un archivo queda sin fila, hay una inconsistencia que se corrige en el mismo PR.
 
 | Conceptual (diseño arquitectónico) | Contenedor (diagrama de despliegue) | Artefacto del diagrama → código | Tarea del DAG |
 |---|---|---|---|
@@ -27,6 +27,28 @@ Esta tabla demuestra la correspondencia entre las vistas del 4+1 (ISO/IEC/IEEE 4
 | _(no aparece en el conceptual)_ | Proxy Docker (HAProxy, TCP 2375) | `docker-compose.yml` → `docker-proxy` | — |
 | _(no aparece en el conceptual)_ | PostgreSQL: `db_airflow`, `db_mlflow` → `pg_data/` | `docker/postgres/init/01-bases.sh` | — |
 | _(verificación de la plataforma)_ | Airflow → contenedor de trabajo | `dags/prueba_humo.py` | `contenedor_lakehouse_mlflow` |
+
+### Componentes del diagrama de despliegue → código
+
+El diagrama de despliegue nombra componentes, no archivos:
+
+| Componente del diagrama | Código |
+|---|---|
+| Ingesta | `ingesta/ingesta.py` (+ `odoo_api.py`, `externas/`) |
+| Curación · Ingeniería de Características | `procesamiento/curacion.py` · `procesamiento/ingenieria_caracteristicas.py` |
+| Entrenamiento · Evaluación | `ml/pipeline_entrenamiento.py` · `ml/evaluacion.py` |
+| Predicción · Reportes | `ml/predictor.py` · `ml/generar_reportes.py` |
+| Aplicación web (backend + frontend) | `interfaz/app.py` |
+| Dashboard Airflow · Scheduler · DAG Processor | servicios `airflow-apiserver`, `airflow-scheduler` y `airflow-dag-processor` de `docker-compose.yml`; DAGs en `dags/` |
+| Docker Socket Proxy (HAProxy) | servicio `docker-proxy` de `docker-compose.yml` |
+| Motor DBMS PostgreSQL · `db_airflow` · `db_mlflow` | servicio `postgres`; `docker/postgres/init/01-bases.sh` |
+| Tracking · Model Registry | servicio `mlflow`; `docker/mlflow/Dockerfile` |
+| Servidor SSH | el del sistema operativo de la VM (ADR-0015); no es un contenedor |
+| «mount» ro/rw de los contenedores efímeros | `dags/_comun.py` (`MONTAJES`) |
+| «mount» de los contenedores permanentes | `docker-compose.yml` |
+| `referencias/` | se copia en las imágenes (`docker/*/Dockerfile`); no se monta |
+
+«Dashboard Airflow» es el API Server de Airflow 3, que sirve la interfaz web (I-30).
 
 El proxy del socket y PostgreSQL no aparecen en el diagrama conceptual a propósito: son decisiones de despliegue, no capacidades del sistema. Mezclarlas en la vista conceptual la volvería una vista de infraestructura, que es justamente lo que el docente pidió evitar.
 
