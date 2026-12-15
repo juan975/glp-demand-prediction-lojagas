@@ -43,6 +43,7 @@ COLUMNAS_PERMITIDAS = [
     "canal_venta",
     "es_subsidiado",
     "jerarquia_cliente",
+    "provincia",
     "canton",
     "sucursal",
 ]
