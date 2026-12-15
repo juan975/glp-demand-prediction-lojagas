@@ -21,6 +21,14 @@ def test_descarta_toda_columna_fuera_de_la_lista_blanca(lineas_factura):
     assert {"linea_id", "kg_glp", "categoria", "cliente_ruc"} <= set(out.columns)
 
 
+def test_conserva_la_provincia_y_no_la_direccion(lineas_factura):
+    """La provincia del cliente pasa a Curated; las direcciones finas, no."""
+    df = lineas_factura.assign(provincia="Loja", parroquia="SUCRE", codigo_postal="110101")
+    out = seudonimizar(df, SAL)
+    assert (out["provincia"] == "Loja").all()
+    assert not {"parroquia", "codigo_postal"} & set(out.columns)
+
+
 def test_mismo_ruc_mismo_seudonimo(lineas_factura):
     out = seudonimizar(lineas_factura, SAL)
     assert out.loc[0, "cliente_ruc"] == out.loc[2, "cliente_ruc"]

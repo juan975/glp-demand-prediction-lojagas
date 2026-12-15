@@ -5,13 +5,14 @@ Zamora Chinchipe juntas. La pregunta es si separar las provincias ayuda: Zamora 
 época fría de la sierra y su agro es cacao, no arroz; y las variables externas son
 provinciales.
 
-**Paso 1, descriptivo.** Curated no guarda la provincia del cliente (la lista blanca de la
-seudonimización la descarta), pero sí el cantón y la sucursal. Regla de asignación, fijada
-antes de mirar los datos:
+**Paso 1, descriptivo.** Regla de asignación, fijada antes de mirar los datos (el paso 0 se
+agregó después, cuando `provincia` entró a la lista blanca de la seudonimización; antes Curated
+solo guardaba el cantón y la sucursal):
 
-1. Si el cantón es de Zamora Chinchipe, la línea es de Zamora; si es de Loja, de Loja.
-2. Si no hay cantón, se usa la sucursal, pero solo si entre las líneas con cantón conocido esa
-   sucursal es al menos `PUREZA` de una provincia.
+0. Si la línea trae `provincia` (la del cliente), se usa.
+1. Si no, si el cantón es de Zamora Chinchipe, la línea es de Zamora; si es de Loja, de Loja.
+2. Si no hay cantón, se usa la sucursal, pero solo si entre las líneas con provincia o cantón
+   conocidos esa sucursal es al menos `PUREZA` de una provincia.
 3. Si no, queda sin asignar.
 
 **Paso 2, prueba declarada antes de ver el resultado.** Cada segmento se parte en dos series:
@@ -54,6 +55,7 @@ CANTONES = {
         "LOJA", "CALVAS", "CATAMAYO", "CELICA", "CHAGUARPAMBA", "ESPINDOLA", "GONZANAMA",
         "MACARA", "OLMEDO", "PALTAS", "PINDAL", "PUYANGO", "QUILANGA", "SARAGURO",
         "SOZORANGA", "ZAPOTILLO",
+        "CHAHUARPAMBA",  # grafía de los datos de Lojagas; la del INEC es CHAGUARPAMBA
     },
     ZAMORA: {
         "ZAMORA", "CENTINELA DEL CONDOR", "CHINCHIPE", "EL PANGUI", "NANGARITZA", "PALANDA",
@@ -81,6 +83,18 @@ def provincia_de_canton(canton) -> str | None:
     return "OTRA"
 
 
+def provincia_de_nombre(nombre) -> str | None:
+    """Provincia a partir de la columna `provincia` del cliente. None si está vacía."""
+    p = _norm(nombre)
+    if not p:
+        return None
+    if p == "LOJA":
+        return LOJA
+    if p in ("ZAMORA CHINCHIPE", "ZAMORA"):
+        return ZAMORA
+    return "OTRA"
+
+
 # --- Datos -------------------------------------------------------------------------------
 
 
@@ -89,7 +103,10 @@ def _ruta_mapa() -> Path:
 
 
 def lineas(raiz: Path | None = None) -> pd.DataFrame:
-    """Líneas de GLP con segmento, toneladas con signo, mes, cantón y sucursal. Uso interno."""
+    """Líneas de GLP con segmento, toneladas con signo, mes, provincia, cantón y sucursal.
+
+    `provincia` es None en las líneas de un Curated anterior a que la columna entrara a la
+    lista blanca: la asignación vuelve entonces a la regla por cantón y sucursal."""
     raiz = raiz or exp_a.raiz_lakehouse()
     df = lakehouse.leer(raiz, "curated", "ventas_lineas")
     df = df[df["kg_glp"].fillna(0) > 0].copy()
@@ -98,17 +115,20 @@ def lineas(raiz: Path | None = None) -> pd.DataFrame:
     signo = df["move_type"].map({"out_invoice": 1.0, "out_refund": -1.0})
     df["toneladas"] = signo * df["kg_glp"] / KG_POR_TONELADA
     df["mes"] = pd.to_datetime(df["fecha_factura"]).dt.to_period("M").dt.to_timestamp()
-    for c in ("canton", "sucursal"):
+    for c in ("provincia", "canton", "sucursal"):
         if c not in df.columns:
             df[c] = None
-    return df[["mes", "segmento", "toneladas", "canton", "sucursal"]]
+    return df[["mes", "segmento", "toneladas", "provincia", "canton", "sucursal"]]
 
 
 def asignar_provincia(df: pd.DataFrame, pureza: float = PUREZA) -> tuple[pd.Series, pd.DataFrame]:
     """Provincia de cada línea con la regla del módulo, y la tabla de sucursales usada."""
-    por_canton = df["canton"].map(provincia_de_canton)
+    por_lugar = df["canton"].map(provincia_de_canton)
+    if "provincia" in df.columns:
+        directa = df["provincia"].map(provincia_de_nombre)
+        por_lugar = directa.where(directa.notna(), por_lugar)
     suc = _norm_series(df["sucursal"])
-    conocidas = pd.DataFrame({"sucursal": suc, "prov": por_canton, "t": df["toneladas"].abs()})
+    conocidas = pd.DataFrame({"sucursal": suc, "prov": por_lugar, "t": df["toneladas"].abs()})
     conocidas = conocidas[conocidas["prov"].isin([LOJA, ZAMORA]) & (conocidas["sucursal"] != "")]
     mezcla = conocidas.pivot_table(
         index="sucursal", columns="prov", values="t", aggfunc="sum", fill_value=0.0
@@ -119,7 +139,7 @@ def asignar_provincia(df: pd.DataFrame, pureza: float = PUREZA) -> tuple[pd.Seri
         [mezcla[ZAMORA] / total >= pureza, mezcla[LOJA] / total >= pureza], [ZAMORA, LOJA], SIN
     )
     por_sucursal = suc.map(mezcla["asigna"]).fillna(SIN)
-    prov = por_canton.where(por_canton.isin([LOJA, ZAMORA, "OTRA"]), por_sucursal)
+    prov = por_lugar.where(por_lugar.isin([LOJA, ZAMORA, "OTRA"]), por_sucursal)
     return prov.fillna(SIN), mezcla
 
 
@@ -131,24 +151,27 @@ def _norm_series(s: pd.Series) -> pd.Series:
 
 
 def cobertura(df: pd.DataFrame, prov: pd.Series) -> pd.DataFrame:
-    """Por segmento: qué parte de las toneladas tiene cantón, sucursal y provincia asignada."""
+    """Por segmento: qué parte de las toneladas tiene provincia, cantón y sucursal, y cuánta
+    quedó asignada a Loja o a Zamora."""
     t = df["toneladas"].abs()
+    provincia = df["provincia"] if "provincia" in df.columns else pd.Series(None, index=df.index)
     tabla = (
         pd.DataFrame(
             {
                 "segmento": df["segmento"],
                 "t": t,
+                "con_provincia": t * (provincia.map(_norm) != ""),
                 "con_canton": t * (df["canton"].map(_norm) != ""),
                 "con_sucursal": t * (df["sucursal"].map(_norm) != ""),
                 "asignada": t * prov.isin([LOJA, ZAMORA]),
             }
         )
-        .groupby("segmento")[["t", "con_canton", "con_sucursal", "asignada"]]
+        .groupby("segmento")[["t", "con_provincia", "con_canton", "con_sucursal", "asignada"]]
         .sum()
     )
-    for c in ("con_canton", "con_sucursal", "asignada"):
+    for c in ("con_provincia", "con_canton", "con_sucursal", "asignada"):
         tabla[f"{c}_%"] = tabla[c] / tabla["t"] * 100
-    return tabla[["con_canton_%", "con_sucursal_%", "asignada_%"]]
+    return tabla[["con_provincia_%", "con_canton_%", "con_sucursal_%", "asignada_%"]]
 
 
 def reparto(df: pd.DataFrame, prov: pd.Series) -> pd.DataFrame:
