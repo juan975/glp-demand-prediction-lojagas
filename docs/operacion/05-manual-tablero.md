@@ -1,0 +1,57 @@
+# Manual del tablero
+
+Para el área de planificación de Lojagas.
+
+El tablero muestra cuántas toneladas de GLP se espera vender el mes próximo, por segmento, y qué tan acertados fueron los pronósticos anteriores. Se actualiza solo, el día 2 de cada mes por la mañana.
+
+## Cómo entrar
+
+Desde un computador de la red de planificación, en el navegador:
+
+**`http://<IP del servidor>:8000`**
+
+No pide usuario ni contraseña: solo se puede abrir desde la red de planificación. Desde otra red, o desde fuera de Lojagas, no carga. Es a propósito.
+
+## Qué muestra
+
+### Pronóstico
+
+El mes pronosticado, con una fila por segmento (doméstico, industrial y agroindustrial) y el total.
+
+- **Toneladas:** lo que se espera vender en el mes.
+- **Error medio esperado:** cuánto se equivocó el sistema, en promedio, cuando pronosticó meses pasados con la misma anticipación. Por ejemplo, ± 1,8 % en el total.
+- **Rango esperado:** las toneladas más y menos ese error. Si el total pronosticado es 3.500 t con ± 1,8 %, lo esperable está entre 3.437 y 3.563 t. No es una garantía: algunos meses el error es mayor.
+- **Método:** con qué se pronosticó cada segmento. El doméstico usa un modelo que aprende de la historia. El industrial y el agroindustrial usan las ventas del mismo mes del año anterior, ajustadas por los días de venta del mes: con su historia, ningún modelo lo hizo mejor.
+
+**Cuándo se pronostica qué.** El 2 de cada mes el sistema ya tiene cerrado el mes anterior y pronostica el mes siguiente al actual. El 2 de marzo, con las ventas hasta febrero, pronostica abril. Así queda un mes completo para planificar el pedido.
+
+### Modelo vigente
+
+Qué tan bien funciona el sistema, medido al entrenarlo con más de un año de meses que no había visto:
+
+- **WAPE:** el error medio en toneladas, como porcentaje de lo vendido. Es la medida principal.
+- **Mejora sobre el método actual:** cuánto menos error tiene el sistema que pronosticar con las ventas del mismo mes del año anterior. En el total, el sistema se equivoca la mitad.
+- **Variables con más peso:** de qué depende más el pronóstico del doméstico (la época del año, los días de venta del mes y las ventas del mismo mes del año anterior).
+
+### Predicho frente a vendido
+
+Cada mes pronosticado junto a lo que realmente se vendió. Mientras el mes no termina, lo vendido aparece vacío. Sirve para ver, mes a mes, si el sistema sigue acertando.
+
+## Reportes
+
+En **Reportes** están, para cada mes pronosticado, un Excel y un PDF para descargar:
+
+- **PDF:** una página con el pronóstico, el error esperado y las variables con más peso, lista para imprimir o enviar.
+- **Excel:** las mismas cifras en hojas filtrables (*Pronostico*, *Historico*, *Metricas* e *Importancia*), para cruzarlas con otras planillas.
+
+## Límites que conviene tener presentes
+
+- **El agroindustrial es el segmento menos predecible:** su error medio ronda el 20 %. Depende de cosechas y de pocos clientes grandes. Conviene leerlo como un orden de magnitud y cruzarlo con lo que planificación sabe de esos clientes.
+- **El sistema solo conoce lo que pasó.** Un cambio que no tiene antecedentes en la historia (un cliente grande nuevo, un cambio de precio o de subsidio, un corte de vías prolongado) no está en el pronóstico.
+- **El total anual** se obtiene sumando los pronósticos mensuales. No hay un pronóstico anual aparte.
+- **Todo está agregado por segmento y por mes.** El tablero no muestra clientes.
+
+## Si algo no se ve bien
+
+- El tablero dice "Todavía no hay predicciones publicadas" o muestra un mes viejo después del día 3: avisar al administrador del sistema.
+- Un mes vendido muy distinto de lo pronosticado: avisar también. Puede ser un cambio real de la demanda o un problema en los datos, y vale la pena revisarlo.

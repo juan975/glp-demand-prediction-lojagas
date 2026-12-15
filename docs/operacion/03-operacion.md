@@ -1,0 +1,73 @@
+# Operación
+
+Para el administrador del sistema. El sistema corre solo; este documento dice qué revisar, cuándo y qué hacer cuando algo falla. Las consolas de Airflow y MLflow se abren con el túnel SSH ([02-instalacion.md](02-instalacion.md), paso 8).
+
+## Calendario
+
+| Cuándo | DAG | Qué hace |
+|---|---|---|
+| Día 2 de cada mes, 06:00 | `prediccion_mensual` | Baja de Odoo el último mes cerrado y los dos anteriores, actualiza los datos, predice el mes siguiente al actual y genera los reportes. El 2 de marzo predice abril |
+| 5 de enero y 5 de julio, 03:00 | `reentrenamiento` | Vuelve a entrenar el modelo con toda la historia y deja una versión `candidato` en MLflow |
+| Todos los días, 08:15 | `vias_diario` | Guarda el estado de las vías del ECU911 de ese día |
+| Domingos, 04:00 | `limpieza_logs` | Borra los logs de tareas de más de 90 días |
+
+Las horas son de Ecuador.
+
+## Cada mes, el día 2 o 3
+
+1. En Airflow, la corrida de `prediccion_mensual` del día está en verde. **`ingesta_externas` puede quedar en rojo sin que importe:** si Copernicus no responde, la predicción sigue, porque el modelo no usa el clima.
+2. El tablero (`http://<IP de la VM>:8000`) muestra el mes nuevo, y en *Reportes* están el Excel y el PDF.
+3. En *Predicho frente a vendido*, el mes que se acaba de cerrar ya tiene lo vendido. Un error mucho mayor que el error medio esperado de ese segmento (por ejemplo, más de 5 % en el doméstico) se anota y se investiga: puede ser un problema de datos o un cambio real de la demanda.
+4. Respaldo mensual ([04-respaldo.md](04-respaldo.md)).
+
+## Cada semestre, después del 5 de enero y del 5 de julio
+
+1. La corrida de `reentrenamiento` está en verde.
+2. En MLflow, revisar la corrida con la lista del [ADR-0007](../adr/0007-promocion-modelos.md) y, si la cumple, mover el alias `produccion` a la versión nueva. **Antes del día 2 del mes siguiente.** Si no se promueve, el sistema sigue con la versión anterior.
+3. Si la corrida no superó al estacional ingenuo, no hay versión nueva: no se promueve nada y se registra el hallazgo.
+
+## Cuando algo falla
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| `ingesta_odoo` en rojo con 401 o 403, o el mensaje "no es una key de la API de datasets" | El token de la API venció, se revocó o no es el correcto | Pedir a Lojagas un token nuevo (`lgml_…`), ponerlo en `ODOO_API_KEY` del `.env`, `docker compose up -d airflow-scheduler` y *Clear* de la tarea |
+| `ingesta_odoo` en rojo por tiempo de espera o sin conexión | El servidor perdió la salida a internet | Revisar con TI la salida a `lojagasv17.odoo.com`; luego *Clear* |
+| `predecir` en rojo: "Feature tiene datos hasta…" | La curación o las características no corrieron para ese mes | Ver qué tarea anterior falló, corregirla y hacer *Clear* desde ella |
+| `predecir` en rojo: falta el alias `produccion` | Nadie promovió un modelo | Promover según el ADR-0007 y hacer *Clear* |
+| `curacion` en rojo: "Combinaciones sin segmento en mapa_segmentos.csv" | Odoo trae una categoría de producto que no está en `referencias/mapa_segmentos.csv` | Decidir con planificación a qué segmento va; actualizar el mapa en el repositorio y desplegar la versión nueva |
+| El tablero no abre | El contenedor `interfaz` se detuvo | `docker compose ps`; `docker compose up -d interfaz`. Mientras tanto, los reportes están en `/srv/lojagas/reportes/` |
+| Disco lleno | Logs o respaldos | `docker system df` y `du -sh /srv/lojagas/*`; borrar imágenes viejas con `docker image prune` |
+
+Toda corrida se puede repetir: en Airflow, *Trigger DAG* de `prediccion_mensual` con `fecha_ejecucion` = el día 2 del mes que se quiere rehacer. Reemplaza ese mes en los datos y en los pronósticos; no duplica.
+
+## Tareas de mantenimiento
+
+**Actualizar el sistema** a una versión nueva del repositorio:
+
+```bash
+cd ~/glp-demand-prediction-lojagas && git pull
+make build                      # anotar la etiqueta nueva (sin -dirty)
+nano .env                       # LOJAGAS_IMAGE_TAG=<etiqueta nueva>
+docker compose up -d
+docker compose exec airflow-scheduler airflow dags test prueba_humo
+```
+
+No se actualiza entre el día 1 y el día 3 de un mes, ni del 4 al 6 de enero y de julio.
+
+**Cambiar la contraseña de la consola de Airflow:**
+
+```bash
+docker compose exec airflow-apiserver airflow users reset-password --username <usuario>
+```
+
+Pide la contraseña nueva sin mostrarla. Después se actualiza `AIRFLOW_ADMIN_PASSWORD` en el `.env` y en el gestor de contraseñas.
+
+**Medir el consumo** durante una corrida: `scripts/medir_recursos.sh 2 /srv/lojagas/medicion.csv` en una sesión aparte; Ctrl+C al terminar.
+
+**Parches del sistema operativo:** los aplica TI como en cualquier servidor. Después de reiniciar, la plataforma vuelve sola (`restart: unless-stopped`); se confirma con `docker compose ps`.
+
+## Lo que no se hace
+
+- No se publican los puertos de Airflow ni de MLflow (no se usa `compose.dev.yml` en el servidor). Se entra por el túnel SSH.
+- No se comparten el `.env` ni la sal de seudonimización por correo, chat o carpetas compartidas.
+- No se imprimen ni se exportan filas de Raw o Curated: tienen datos de clientes.
