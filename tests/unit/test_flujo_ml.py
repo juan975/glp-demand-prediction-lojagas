@@ -153,7 +153,7 @@ def test_flujo_completo_con_mlflow_local(tmp_path, features):
     resultado = evaluacion.ejecutar(cfg)
     assert resultado["registrado"] and resultado["run_id"] == run_id
 
-    # La promoción es manual (ADR-0007 pendiente): aquí la hace la prueba
+    # La promoción es manual (ADR-0007): aquí la hace la prueba
     MlflowClient(cfg.mlflow_uri).set_registered_model_alias(
         cfg.modelo_registrado, cfg.alias_produccion, resultado["version"]
     )
