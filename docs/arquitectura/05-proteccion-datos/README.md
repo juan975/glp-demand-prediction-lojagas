@@ -6,7 +6,7 @@ Tratamiento de datos personales según la LOPDP: qué zonas del Lakehouse contie
 
 | Zona | PII | Regla |
 |---|---|---|
-| Raw | Sí, tal como sale de Odoo | Solo en el servidor; ningún contenedor de consulta la monta |
+| Raw | Sí, tal como sale de Odoo | Solo en el servidor. La montan únicamente la ingesta (escritura) y el procesamiento (lectura); ni el contenedor de ML ni la interfaz la ven (`dags/_comun.py`, vista de despliegue) |
 | Curated | No: seudonimizada | **Lista blanca** (`procesamiento/anonimizacion.py`): pasan solo las columnas que el modelo necesita; los identificadores de cliente se reemplazan por un HMAC y las coordenadas se redondean a 2 decimales. Cualquier otra columna, incluidas las que Raw agregue en el futuro, se descarta |
 | Feature, Predicciones, `reportes/` | No | Agregados por mes y segmento |
 
