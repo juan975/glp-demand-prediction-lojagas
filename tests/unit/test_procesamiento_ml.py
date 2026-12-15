@@ -34,10 +34,6 @@ def test_supera_baseline_filtra_ordena_y_mide_la_mejora():
     assert ganadores.loc["xgboost", "mejora_sobre_ingenuo"] == pytest.approx(37.5)
 
 
-def test_cli_subcomando_pendiente_devuelve_2():
-    assert main(["predecir", "--fecha-ejecucion", "2026-11-02"]) == 2
-
-
 @pytest.mark.parametrize(
     "argumentos",
     [

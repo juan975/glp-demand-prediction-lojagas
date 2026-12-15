@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from datetime import date
 
 
@@ -49,8 +48,28 @@ def _ingenieria(cfg, a):
     return ejecutar(cfg)
 
 
-def _pendiente(cfg, a):
-    raise NotImplementedError(f"'{a.comando}' aún no implementado")
+def _entrenar(cfg, a):
+    from lojagas.ml.pipeline_entrenamiento import ejecutar
+
+    return ejecutar(cfg)
+
+
+def _evaluar(cfg, a):
+    from lojagas.ml.evaluacion import ejecutar
+
+    return ejecutar(cfg)
+
+
+def _predecir(cfg, a):
+    from lojagas.ml.predictor import ejecutar
+
+    return ejecutar(cfg, a.periodo)
+
+
+def _reportes(cfg, a):
+    from lojagas.ml.generar_reportes import ejecutar
+
+    return ejecutar(cfg, a.periodo)
 
 
 # Importaciones diferidas: cada imagen Docker solo instala las dependencias de su contenedor.
@@ -62,10 +81,10 @@ SUBCOMANDOS = {
     "ingesta-vias": ("Estado de vías ECU911 (foto del día) → Raw", _ingesta_vias, False),
     "curacion": ("Raw → Curated", _curacion, True),
     "ingenieria-caracteristicas": ("Curated → Feature", _ingenieria, False),
-    "entrenar": ("Walk-forward de candidatos → MLflow Tracking", _pendiente, False),
-    "evaluar": ("Selección + SHAP → Model Registry (alias candidato)", _pendiente, False),
-    "predecir": ("Model Registry → zona Predicciones", _pendiente, True),
-    "generar-reportes": ("Predicciones → Excel/PDF en reportes/", _pendiente, True),
+    "entrenar": ("Walk-forward de candidatos → MLflow Tracking", _entrenar, False),
+    "evaluar": ("Selección + SHAP → Model Registry (alias candidato)", _evaluar, False),
+    "predecir": ("Model Registry → zona Predicciones (y tablas de los tableros)", _predecir, True),
+    "generar-reportes": ("Predicciones → Excel/PDF en reportes/", _reportes, True),
 }
 
 
@@ -101,11 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     if SUBCOMANDOS[args.comando][2] and args.periodo is None:
         parser.error(f"'{args.comando}' necesita --fecha-ejecucion o --periodo")
 
-    try:
-        resultado = SUBCOMANDOS[args.comando][1](cargar(), args)
-    except NotImplementedError as e:
-        print(f"[lojagas] {e}", file=sys.stderr)
-        return 2
+    resultado = SUBCOMANDOS[args.comando][1](cargar(), args)
     # Airflow muestra esta línea en el log: versiones Delta escritas → linaje
     print(json.dumps({"comando": args.comando, "resultado": resultado}, default=str))
     return 0

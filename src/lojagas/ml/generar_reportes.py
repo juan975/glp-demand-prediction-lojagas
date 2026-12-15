@@ -1,24 +1,16 @@
-"""generar_reportes.py — zona Predicciones → reportes/ y resumen de métricas.
+"""generar_reportes.py — zona Predicciones → reportes/.
 
-Último paso del flujo mensual. Produce dos cosas:
+Último paso del flujo mensual. Produce **los reportes** en Excel y PDF, que se depositan en
+`reportes/`. Contenido mínimo (sección 3.5 del TIC): predicción por segmento, error
+esperado, importancia de variables y versión del modelo. Los filtros por segmento y por
+período se resuelven como hojas y autofiltros del Excel.
 
-1. **Los reportes** en Excel y PDF, que se depositan en `reportes/`. Contenido mínimo
-   (sección 3.5 del TIC): predicción por segmento, error esperado, importancia de
-   variables y versión del modelo. Los filtros por segmento y por período se resuelven
-   como hojas y autofiltros del Excel.
-
-2. **El resumen del modelo vigente**, que se escribe como una tabla más de la zona
-   Predicciones. Es lo que lee el tablero de consulta para mostrar las métricas sin
-   tener que consultar MLflow por HTTP, y es la razón por la que el contenedor de la
-   interfaz no necesita conexión de red hacia ningún otro contenedor (ADR-0011).
-
-   Columnas del resumen: `version_modelo`, `alias`, `fecha_entrenamiento`, `wape`,
-   `mape`, `mae`, `rmse`, `r2`, `mejora_sobre_ingenuo` (sobre el WAPE del estacional
-   ingenuo) y `periodo_evaluado`.
-
-Lo que sale de aquí lo consume el área de planificación, así que **todo va agregado por
-segmento y por mes**. Nada a nivel de cliente: el tablero no exige autenticación y esa
-decisión (ADR-0012) solo se sostiene mientras esta condición se cumpla.
+Solo lee la zona Predicciones: las tablas que `predictor.py` publica al predecir
+(`publicacion.py`, donde está el contrato). No consulta MLflow ni la zona Feature, como en el
+diagrama de despliegue. Los reportes y los tableros salen de las mismas tablas, así que
+muestran las mismas cifras. Lo que sale de aquí lo consume el área de planificación, así que
+**todo va agregado por segmento y por mes**. Nada a nivel de cliente: el tablero no exige
+autenticación y esa decisión (ADR-0012) solo se sostiene mientras esta condición se cumpla.
 
 Vive en el contenedor de ML aun cuando no usa el modelo. El porqué, y el costo que eso
 tiene, están en `docs/arquitectura/03-vista-despliegue/README.md`.
@@ -26,22 +18,183 @@ tiene, están en `docs/arquitectura/03-vista-despliegue/README.md`.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pandas as pd
+
+from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
+from lojagas.ml import publicacion
+from lojagas.ml.predictor import mes_objetivo
 
-TABLA_METRICAS = "metricas_modelo_vigente"
+TOTAL = "total"
+NOMBRES_METODO = {
+    "elastic_net_relativo": "elastic net (escala relativa)",
+    "estacional_dias": "estacional ajustado por días de venta",
+    "estacional_ingenuo": "estacional ingenuo",
+}
 
 
-def ejecutar(cfg: Config, periodo: str) -> list[str]:
-    """Genera los reportes del período y devuelve las rutas de los archivos escritos."""
-    raise NotImplementedError("Excel con openpyxl y PDF con fpdf2")
+def tabla_pronostico(
+    demanda: pd.DataFrame, metricas: pd.DataFrame, objetivo: pd.Timestamp
+) -> pd.DataFrame:
+    """El mes pronosticado por segmento y el total, con el error medio esperado (el WAPE del
+    walk-forward) y el rango que resulta de aplicarlo."""
+    mes = demanda[pd.to_datetime(demanda["periodo"]) == objetivo]
+    if mes.empty:
+        raise ValueError(f"No hay pronóstico publicado para {objetivo:%Y-%m}")
+    tabla = mes[["segmento", "cantidad_predicha", "metodo"]].copy()
+    tabla.loc[len(tabla)] = [TOTAL, tabla["cantidad_predicha"].sum(), "suma de los segmentos"]
+    wape = metricas.set_index("segmento")["wape"]
+    tabla["error_medio_esperado_pct"] = tabla["segmento"].map(wape)
+    margen = tabla["cantidad_predicha"] * tabla["error_medio_esperado_pct"] / 100
+    tabla["rango_bajo"] = tabla["cantidad_predicha"] - margen
+    tabla["rango_alto"] = tabla["cantidad_predicha"] + margen
+    tabla["metodo"] = tabla["metodo"].replace(NOMBRES_METODO)
+    return tabla.reset_index(drop=True)
 
 
-def escribir_resumen_metricas(cfg: Config, periodo: str) -> int:
-    """Deja el resumen del modelo vigente en la zona Predicciones.
+def historico(demanda: pd.DataFrame) -> pd.DataFrame:
+    """Pronóstico frente a lo vendido, con el error de cada mes ya cerrado (%)."""
+    error = (demanda["cantidad_predicha"] - demanda["cantidad_observada"]) / demanda[
+        "cantidad_observada"
+    ]
+    return demanda.assign(error_pct=error * 100)
 
-    Devuelve la versión Delta resultante. Se ejecuta siempre al final de `ejecutar`,
-    incluso si la generación de un formato falla: si el tablero se queda sin este
-    resumen, muestra métricas de un mes anterior sin avisar, que es peor que no
-    mostrarlas.
-    """
-    raise NotImplementedError(f"escribir {TABLA_METRICAS} en la zona predicciones")
+
+def escribir_excel(
+    ruta: Path,
+    pronostico: pd.DataFrame,
+    demanda: pd.DataFrame,
+    metricas: pd.DataFrame,
+    importancia: pd.DataFrame,
+) -> Path:
+    hojas = {
+        "Pronostico": pronostico,
+        "Historico": historico(demanda),
+        "Metricas": metricas,
+        "Importancia": importancia,
+    }
+    with pd.ExcelWriter(ruta, engine="openpyxl") as escritor:
+        for nombre, tabla in hojas.items():
+            tabla.to_excel(escritor, sheet_name=nombre, index=False)
+            hoja = escritor.sheets[nombre]
+            hoja.auto_filter.ref = hoja.dimensions
+            hoja.freeze_panes = "A2"
+            for columna in hoja.columns:
+                ancho = max(len(str(celda.value or "")) for celda in columna)
+                hoja.column_dimensions[columna[0].column_letter].width = min(ancho + 2, 45)
+    return ruta
+
+
+def _numero(valor: float, decimales: int = 1) -> str:
+    """Formato de Ecuador: punto de miles y coma decimal."""
+    if pd.isna(valor):
+        return "-"
+    texto = f"{valor:,.{decimales}f}"
+    return texto.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def escribir_pdf(
+    ruta: Path,
+    pronostico: pd.DataFrame,
+    metricas: pd.DataFrame,
+    importancia: pd.DataFrame,
+    objetivo: pd.Timestamp,
+) -> Path:
+    from fpdf import FPDF
+    from fpdf.enums import XPos, YPos
+
+    vigente = metricas.iloc[0]
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.cell(
+        0,
+        10,
+        f"Pronóstico de demanda de GLP · {objetivo:%m/%Y}",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.set_font("Helvetica", size=9)
+    pdf.multi_cell(
+        0,
+        5,
+        f"C.E.M. Lojagas · toneladas por segmento · modelo versión {vigente['version_modelo']}, "
+        f"entrenado el {pd.Timestamp(vigente['fecha_entrenamiento']):%d/%m/%Y}",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(4)
+
+    pdf.set_font("Helvetica", size=10)
+    with pdf.table(
+        col_widths=(30, 25, 25, 40, 60), text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "LEFT")
+    ) as tabla:
+        tabla.row(["Segmento", "Toneladas", "Error medio", "Rango esperado", "Método"])
+        for _, fila in pronostico.iterrows():
+            tabla.row(
+                [
+                    str(fila["segmento"]),
+                    _numero(fila["cantidad_predicha"]),
+                    f"± {_numero(fila['error_medio_esperado_pct'])} %",
+                    f"{_numero(fila['rango_bajo'], 0)} a {_numero(fila['rango_alto'], 0)}",
+                    str(fila["metodo"]),
+                ]
+            )
+    pdf.ln(3)
+    pdf.set_font("Helvetica", size=8)
+    pdf.multi_cell(
+        0,
+        4,
+        "Error medio: WAPE del modelo en la validación walk-forward "
+        f"({vigente['periodo_evaluado']}), cada mes pronosticado con dos meses de anticipación. "
+        "El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza.",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+
+    if not importancia.empty:
+        pdf.ln(4)
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(0, 7, "Variables con más peso", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_font("Helvetica", size=10)
+        principales = importancia[importancia["importancia_t"] > 0].groupby("segmento").head(5)
+        with pdf.table(col_widths=(30, 70, 30), text_align=("LEFT", "LEFT", "RIGHT")) as tabla:
+            tabla.row(["Segmento", "Variable", "Peso medio (t)"])
+            for _, fila in principales.iterrows():
+                tabla.row(
+                    [str(fila["segmento"]), str(fila["variable"]), _numero(fila["importancia_t"])]
+                )
+        pdf.set_font("Helvetica", size=8)
+        pdf.multi_cell(
+            0,
+            4,
+            "Peso medio: cuántas toneladas mueve en promedio cada variable la predicción (SHAP, "
+            "últimos 12 meses). Los segmentos con método estacional no usan variables.",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+        )
+    pdf.output(str(ruta))
+    return ruta
+
+
+def ejecutar(cfg: Config, periodo: str) -> dict:
+    """Genera el Excel y el PDF del mes que se predijo en la corrida de `periodo`."""
+    demanda, metricas, importancia = (
+        lakehouse.leer(cfg.lakehouse, "predicciones", tabla)
+        for tabla in (
+            publicacion.TABLA_DEMANDA,
+            publicacion.TABLA_METRICAS,
+            publicacion.TABLA_IMPORTANCIA,
+        )
+    )
+    objetivo = mes_objetivo(periodo, cfg.horizonte_meses)
+    pronostico = tabla_pronostico(demanda, metricas, objetivo)
+    cfg.reportes.mkdir(parents=True, exist_ok=True)
+    base = cfg.reportes / f"pronostico_glp_{objetivo:%Y-%m}"
+    rutas = [
+        escribir_excel(base.with_suffix(".xlsx"), pronostico, demanda, metricas, importancia),
+        escribir_pdf(base.with_suffix(".pdf"), pronostico, metricas, importancia, objetivo),
+    ]
+    return {"reportes": [str(r) for r in rutas]}

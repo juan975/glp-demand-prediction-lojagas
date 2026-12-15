@@ -47,7 +47,11 @@ def construir(
     rezago_mag: int | None = None,
 ) -> pd.DataFrame:
     """Función pura (se testea sin lakehouse). Incluye las filas futuras sin target."""
-    df = calendario(rezagos(extender_futuro(mensual, horizonte), horizonte=horizonte))
+    # media_12: el nivel del último año cerrado, que divide todo en la escala relativa del
+    # doméstico (ml/modelos/por_segmento.py)
+    df = calendario(
+        rezagos(extender_futuro(mensual, horizonte), horizonte=horizonte, ventanas=(3, 12))
+    )
     if eventos is not None:
         df["dias_religioso"] = dias_evento_en_mes(df["mes"], eventos, "religioso").to_numpy()
         df["dias_feriado"] = dias_feriado(df["mes"], eventos)

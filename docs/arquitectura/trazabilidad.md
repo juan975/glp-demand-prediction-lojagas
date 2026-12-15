@@ -19,6 +19,8 @@ Esta tabla demuestra la correspondencia entre las vistas del 4+1 (ISO/IEC/IEEE 4
 | _(implícito en el modelado)_ | ML | `predictor.py` → `ml/predictor.py` | `predecir` |
 | Lakehouse: zona de predicciones | `Data Lakehouse/Predicciones/` | `comun/lakehouse.py` (zona `predicciones`) | — |
 | Reportes: entrega periódica | ML → `reportes/` | `generar_reportes.py` → `ml/generar_reportes.py` | `generar_reportes` |
+| Aprovisionamiento de resultados | ML → `Predicciones/` (tablas de los tableros) | `ml/publicacion.py`, llamado por `predictor.py` | `predecir` |
+| Modelado: configuración congelada | ML | `ml/modelos/por_segmento.py` | `pipeline_entrenamiento`, `predecir` |
 | Tablero de consulta: interfaz web | Interfaz | `app.py` → `src/lojagas/interfaz/app.py` | — |
 | Aprovisionamiento de resultados | Interfaz (solo lectura sobre `predicciones/` y `reportes/`) | `interfaz/app.py` | — |
 | Orquestación de procesos | Airflow: API Server + Scheduler + DAG Processor | `dags/` | — |
@@ -30,7 +32,7 @@ El proxy del socket y PostgreSQL no aparecen en el diagrama conceptual a propós
 
 ## Huecos detectados (issues con la etiqueta `tesis`)
 
-- **I-11 (abierto):** el conceptual promete «monitoreo de desempeño» dentro de la gestión del modelo, y la sección 2.5.2 del Word habla de detección de drift, pero ningún artefacto lo implementa. Hasta que exista, el monitoreo es una lectura manual de las métricas que `generar_reportes.py` deja en la zona de predicciones.
+- **I-11 (abierto):** el conceptual promete «monitoreo de desempeño» dentro de la gestión del modelo, y la sección 2.5.2 del Word habla de detección de drift, pero ningún artefacto lo implementa. Hasta que exista, el monitoreo es una lectura manual de las métricas que `predictor.py` publica en la zona de predicciones (la tabla `demanda_mensual` trae lo predicho junto a lo vendido).
 - **I-30 (resuelto):** Despliegue_v4 ya dibuja API Server, Scheduler y DAG Processor. El *Webserver* no existe en Airflow 3 y el diagrama dejó de nombrarlo.
 - **I-31 (resuelto):** la zona de predicciones aparece ahora en las dos vistas y en el Word.
 - **I-10 (resuelto):** el conceptual v3 incorpora el bloque de gestión del modelo, con registro de experimentos y modelo seleccionado, y el modelado se dibuja como proceso iterativo.
