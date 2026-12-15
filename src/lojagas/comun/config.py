@@ -34,7 +34,9 @@ class Config:
     # Día del mes en que corre el DAG: decide qué fuentes externas ya están publicadas
     # (rezago_minimo_externo). Debe coincidir con el schedule de dags/prediccion_mensual.py.
     dia_ejecucion: int = 2
-    meses_minimos_entrenamiento: int = 24
+    # Walk-forward: meses mínimos de entrenamiento del primer fold (notebooks 06, 17 y 19).
+    # Con ventana expansiva no cambia los modelos, solo desde qué mes se evalúa.
+    meses_minimos_entrenamiento: int = 12
 
 
 def cargar() -> Config:

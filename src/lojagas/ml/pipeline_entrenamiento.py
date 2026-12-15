@@ -1,19 +1,51 @@
 """Entrenamiento y comparación de candidatos con walk-forward, registrado en MLflow.
 
-Política (hasta que exista el ADR de promoción): el mejor modelo por WAPE medio
-queda con alias "candidato". Pasarlo a "produccion" es una acción MANUAL y revisada.
+`ejecutar` mide la configuración congelada (`modelos/por_segmento.py`) con el mismo
+walk-forward de los notebooks, junto con sus alternativas y el estacional ingenuo, y deja
+en la corrida el modelo final entrenado con todo el histórico. Elegir y registrar lo hace
+`evaluacion.py`. Política (hasta que exista el ADR de promoción): el modelo queda con alias
+"candidato"; pasarlo a "produccion" es una acción MANUAL y revisada.
+
+`validacion_cruzada` es la versión por fold y con el catálogo, para comparar familias de
+modelos en la exploración.
 """
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
+
 import pandas as pd
 
+from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
 from lojagas.comun.trazabilidad import etiquetas_corrida
 from lojagas.ml import metricas
-from lojagas.ml.evaluacion import supera_baseline
-from lojagas.ml.modelos.catalogo import CATALOGO, crear
+from lojagas.ml.modelos.catalogo import crear
+from lojagas.ml.modelos.por_segmento import (
+    COLUMNAS,
+    CONGELADA,
+    TIPOS_CONFIABLES,
+    VARIABLES_A,
+    PorSegmento,
+)
 from lojagas.ml.walk_forward import particiones
+
+TABLA_FEATURES = "demanda_mensual"
+TIPO_CORRIDA = "reentrenamiento"
+ARTEFACTO_MODELO = "modelo"
+PRINCIPAL = "congelada"
+REFERENCIA = "estacional_ingenuo"  # el método actual de Lojagas: la vara del criterio de éxito
+TOTAL = "total"
+
+CANDIDATOS: dict[str, Callable[[], PorSegmento]] = {
+    PRINCIPAL: lambda: PorSegmento(CONGELADA),
+    # Las alternativas del notebook 17: se siguen midiendo para ver, con meses nuevos,
+    # si la diferencia con la configuración congelada se mantiene
+    "estacional_dias": lambda: PorSegmento(por_defecto="estacional_dias"),
+    "elastic_net_relativo": lambda: PorSegmento(por_defecto="elastic_net_relativo"),
+    REFERENCIA: lambda: PorSegmento(por_defecto="estacional_ingenuo"),
+}
 
 
 def lags_no_disponibles(features: list[str], horizonte: int) -> list[str]:
@@ -59,51 +91,113 @@ def validacion_cruzada(
     return pd.DataFrame(filas)
 
 
-def entrenar(
-    df: pd.DataFrame,
-    features: list[str],
-    cfg: Config,
-    versiones_delta: dict,
-    opcionales: list[str] | tuple[str, ...] = (),
-) -> str:
+def tabla_entrenamiento(features: pd.DataFrame) -> pd.DataFrame:
+    """Meses cerrados con todas las columnas de `COLUMNAS`: los mismos para todos los
+    candidatos. Las filas futuras (sin toneladas) quedan fuera."""
+    datos = features.dropna(subset=[*COLUMNAS, "toneladas"]).copy()
+    datos["mes"] = pd.to_datetime(datos["mes"]).astype("datetime64[ns]")
+    return datos.sort_values(["mes", "segmento"]).reset_index(drop=True)
+
+
+def walk_forward(
+    fabrica: Callable[[], PorSegmento],
+    datos: pd.DataFrame,
+    *,
+    horizonte: int,
+    min_entrenamiento: int,
+) -> pd.DataFrame:
+    """Una fila por mes de prueba y segmento, en toneladas: mes, segmento, y, pred.
+
+    Cada mes de prueba se predice con un modelo nuevo, entrenado solo con los meses que
+    estaban cerrados `horizonte` meses antes (ventana expansiva, notebook 19).
+    """
+    partes = []
+    for tr, te in particiones(datos["mes"], min_entrenamiento, horizonte=horizonte):
+        modelo = fabrica().fit(datos.loc[tr, COLUMNAS], datos.loc[tr, "toneladas"])
+        prueba = datos.loc[te]
+        partes.append(
+            pd.DataFrame(
+                {
+                    "mes": prueba["mes"].to_numpy(),
+                    "segmento": prueba["segmento"].to_numpy(),
+                    "y": prueba["toneladas"].to_numpy(float),
+                    "pred": modelo.predict(prueba[COLUMNAS]),
+                }
+            )
+        )
+    return pd.concat(partes, ignore_index=True)
+
+
+def resumir(pred: pd.DataFrame) -> pd.DataFrame:
+    """Métricas por segmento y del total (la suma de los segmentos de cada mes)."""
+    partes = {segmento: g for segmento, g in pred.groupby("segmento")}
+    partes[TOTAL] = pred.groupby("mes")[["y", "pred"]].sum()
+    return pd.DataFrame({s: metricas.calcular(g["y"], g["pred"]) for s, g in partes.items()}).T
+
+
+def ejecutar(cfg: Config) -> str:
+    """Walk-forward de los candidatos y modelo final, en una corrida de MLflow.
+
+    Devuelve el run_id. Las métricas quedan como `<candidato>.<segmento>.<métrica>` (p. ej.,
+    `congelada.total.wape`); el modelo final, como artefacto `modelo`, con su URI en la
+    etiqueta `model_uri`.
+    """
     import mlflow
+    import sklearn
+    from mlflow.models import infer_signature
+
+    features = lakehouse.leer(cfg.lakehouse, "feature", TABLA_FEATURES)
+    version = lakehouse.version_actual(cfg.lakehouse, "feature", TABLA_FEATURES)
+    datos = tabla_entrenamiento(features)
 
     mlflow.set_tracking_uri(cfg.mlflow_uri)
     mlflow.set_experiment(cfg.experimento_mlflow)
-    resultados = {}
-
-    with mlflow.start_run(run_name="comparacion_candidatos") as padre:
-        mlflow.set_tags(etiquetas_corrida(versiones_delta))
-        mlflow.log_param("features", ",".join(features))
-        mlflow.log_param("features_opcionales", ",".join(opcionales))
-        mlflow.log_param("horizonte_meses", cfg.horizonte_meses)
-        for nombre in CATALOGO:
-            with mlflow.start_run(run_name=nombre, nested=True):
-                folds = validacion_cruzada(
-                    nombre,
-                    df,
-                    features,
+    with mlflow.start_run(run_name=TIPO_CORRIDA) as corrida:
+        mlflow.set_tags(
+            {**etiquetas_corrida({f"feature.{TABLA_FEATURES}": version}), "tipo": TIPO_CORRIDA}
+        )
+        pred = pd.concat(
+            [
+                walk_forward(
+                    fabrica,
+                    datos,
                     horizonte=cfg.horizonte_meses,
                     min_entrenamiento=cfg.meses_minimos_entrenamiento,
-                    opcionales=opcionales,
-                )
-                medias = folds.drop(columns=["fold", "mes_prueba"]).mean().to_dict()
-                mlflow.log_metrics({f"{m}_medio": v for m, v in medias.items()})
-                mlflow.log_table(folds, artifact_file="folds.json")
-                resultados[nombre] = medias
-
-        resumen = pd.DataFrame(resultados).T
-        ganadores = supera_baseline(resumen)
-        mlflow.log_metrics(
+                ).assign(candidato=nombre)
+                for nombre, fabrica in CANDIDATOS.items()
+            ],
+            ignore_index=True,
+        )
+        mlflow.log_params(
             {
-                f"mejora_sobre_ingenuo.{nombre}": valor
-                for nombre, valor in ganadores["mejora_sobre_ingenuo"].items()
+                "metodos": json.dumps(CONGELADA, sort_keys=True),
+                "variables_elastic_net": ",".join(VARIABLES_A),
+                "horizonte_meses": cfg.horizonte_meses,
+                "min_entrenamiento": cfg.meses_minimos_entrenamiento,
+                "datos_desde": f"{datos['mes'].min():%Y-%m}",
+                "datos_hasta": f"{datos['mes'].max():%Y-%m}",
+                "prueba_desde": f"{pred['mes'].min():%Y-%m}",
+                "prueba_hasta": f"{pred['mes'].max():%Y-%m}",
+                "meses_prueba": pred["mes"].nunique(),
             }
         )
-        # Si ninguno supera al estacional ingenuo, es un hallazgo: se registra, no se oculta
-        mejor = ganadores.index[0] if len(ganadores) else "estacional_ingenuo"
-        mlflow.set_tag("mejor_modelo", mejor)
-        mlflow.set_tag("supera_estacional_ingenuo", str(bool(len(ganadores))))
-        # Modelo final: se reentrena con todo el histórico y se registra como candidato
-        # (implementar: fit completo + mlflow.sklearn.log_model + set_registered_model_alias)
-        return padre.info.run_id
+        for nombre, g in pred.groupby("candidato"):
+            for segmento, fila in resumir(g).iterrows():
+                mlflow.log_metrics(
+                    {f"{nombre}.{segmento}.{m}": v for m, v in fila.items() if pd.notna(v)}
+                )
+        # Solo toneladas por mes y segmento: nada a nivel de cliente
+        mlflow.log_table(pred.assign(mes=pred["mes"].dt.strftime("%Y-%m")), "walk_forward.json")
+
+        X = datos[COLUMNAS]
+        modelo = CANDIDATOS[PRINCIPAL]().fit(X, datos["toneladas"])
+        info = mlflow.sklearn.log_model(
+            modelo,
+            name=ARTEFACTO_MODELO,
+            signature=infer_signature(X, modelo.predict(X)),
+            skops_trusted_types=TIPOS_CONFIABLES,
+            # Explícitos: inferirlos obliga a MLflow a cargar el modelo en otro proceso
+            pip_requirements=[f"scikit-learn=={sklearn.__version__}", f"pandas=={pd.__version__}"],
+        )
+        mlflow.set_tag("model_uri", info.model_uri)
+        return corrida.info.run_id

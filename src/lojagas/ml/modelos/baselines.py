@@ -47,3 +47,14 @@ class EstacionalIngenuo(_BaselineLag):
 
     def _columna(self) -> str:
         return "lag_12"
+
+
+class EstacionalDias(_BaselineLag):
+    """ŷ_t = y_{t−12} · días de venta de t / días de venta de t−12 (notebook 06).
+
+    El estacional ingenuo, corregido porque un mes puede tener hasta un 7 % más o menos de
+    días de venta que el mismo mes del año anterior. La columna la arma Procesamiento.
+    """
+
+    def _columna(self) -> str:
+        return "estacional_dias"
