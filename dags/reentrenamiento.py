@@ -1,8 +1,8 @@
 """Escenario +1 (c): reentrenamiento periódico.
 
 Entrena candidatos con walk-forward (Tracking), evalúa y registra el mejor como
-"candidato" (Model Registry). La promoción a "produccion" es MANUAL, con la lista de
-verificación del ADR-0007.
+"candidato" (Model Registry). Si pasa las verificaciones del ADR-0007 se promueve sola a
+"produccion"; si no, la tarea evaluacion termina en rojo con el motivo.
 """
 
 from __future__ import annotations

@@ -153,11 +153,10 @@ cd ~/glp-demand-prediction-lojagas && scripts/medir_recursos.sh 2 /srv/lojagas/m
 ```
 
 1. En Airflow, `prediccion_mensual` → *Trigger DAG* con `fecha_ejecucion` = el día 2 del mes en curso (AAAA-MM-02). La ingesta, la curación y las características terminan en verde. **`predecir` falla, y es lo esperado:** todavía no hay modelo en producción.
-2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con alias `candidato`.
-3. Promover la versión con la lista del [ADR-0007](../adr/0007-promocion-modelos.md): en MLflow, *Models* → `lojagas_demanda_glp` → versión 1 → alias `produccion`.
-4. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
-5. Abrir `http://<IP de la VM>:8000` desde un equipo de planificación: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
-6. Ctrl+C en la medición: imprime el pico de RAM de cada contenedor y el total.
+2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con los alias `candidato` y `produccion`: pasó las verificaciones del [ADR-0007](../adr/0007-promocion-modelos.md) y se promovió sola. Si la tarea `evaluacion` quedó en rojo, el mensaje dice qué verificación falló ([03-operacion.md](03-operacion.md#cuando-algo-falla)).
+3. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
+4. Abrir `http://<IP de la VM>:8000` desde un equipo de planificación: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
+5. Ctrl+C en la medición: imprime el pico de RAM de cada contenedor y el total.
 
 ## 11. Dejarlo en automático
 
