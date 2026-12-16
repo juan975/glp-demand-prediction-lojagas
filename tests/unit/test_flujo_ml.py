@@ -132,6 +132,39 @@ def test_metricas_vigentes_toma_la_configuracion_congelada():
     )
 
 
+def _demanda_cerrada(errores_sistema, errores_metodo, real=1000.0):
+    """Meses cerrados de un segmento con el error (%) de cada método."""
+    meses = pd.date_range("2027-01-01", periods=len(errores_sistema), freq="MS").date
+    return pd.DataFrame(
+        {
+            "periodo": meses,
+            "segmento": "domestico",
+            "cantidad_predicha": [real * (1 + e / 100) for e in errores_sistema],
+            "cantidad_metodo_actual": [real * (1 + e / 100) for e in errores_metodo],
+            "cantidad_observada": real,
+        }
+    )
+
+
+def test_seguimiento_compara_con_el_metodo_actual_y_aplica_los_criterios():
+    # 6 meses, menos error que el método actual, sesgo +0,5 % y ningún mes sobre 5 %: cumple
+    cumple = publicacion.seguimiento(_demanda_cerrada([2, -1, 1, -1, 1, 1], [3, -3, 4, -3, 3, -3]))
+    total = cumple.set_index("segmento").loc[publicacion.TOTAL]
+    assert total["meses"] == 6
+    assert total["wape_sistema"] == pytest.approx(7 / 6)
+    assert total["wape_metodo_actual"] == pytest.approx(19 / 6)
+    assert total["sesgo_sistema_pct"] == pytest.approx(0.5)
+    assert total["cumple_criterios"]
+
+    # Pronostica de más todos los meses (sesgo +2,5 %): no cumple aunque tenga menos error
+    sesgado = publicacion.seguimiento(_demanda_cerrada([3, 2, 3, 2, 3, 2], [4, -4, 4, -4, 4, -4]))
+    assert not sesgado.set_index("segmento").loc[publicacion.TOTAL, "cumple_criterios"]
+
+    # Con menos de 6 meses todavía no cumple
+    corto = publicacion.seguimiento(_demanda_cerrada([1, -1, 1], [3, -3, 3]))
+    assert not corto.set_index("segmento").loc[publicacion.TOTAL, "cumple_criterios"]
+
+
 def test_flujo_completo_con_mlflow_local(tmp_path, features):
     import mlflow
     from mlflow import MlflowClient
@@ -200,36 +233,3 @@ def test_predecir_falla_si_feature_no_llega_al_mes_de_la_corrida(features):
     X = filas_a_predecir(features, ULTIMO_CERRADO, horizonte=2)
     assert set(X["segmento"]) == set(BASES)
     assert {f"{m:%Y-%m}" for m in pd.to_datetime(X["mes"])} == {"2026-11"}
-
-
-def _demanda_cerrada(errores_sistema, errores_metodo, real=1000.0):
-    """Meses cerrados de un segmento con el error (%) de cada método."""
-    meses = pd.date_range("2027-01-01", periods=len(errores_sistema), freq="MS").date
-    return pd.DataFrame(
-        {
-            "periodo": meses,
-            "segmento": "domestico",
-            "cantidad_predicha": [real * (1 + e / 100) for e in errores_sistema],
-            "cantidad_metodo_actual": [real * (1 + e / 100) for e in errores_metodo],
-            "cantidad_observada": real,
-        }
-    )
-
-
-def test_seguimiento_compara_con_el_metodo_actual_y_aplica_los_criterios():
-    # 6 meses, menos error que el método actual, sesgo +0,5 % y ningún mes sobre 5 %: cumple
-    cumple = publicacion.seguimiento(_demanda_cerrada([2, -1, 1, -1, 1, 1], [3, -3, 4, -3, 3, -3]))
-    total = cumple.set_index("segmento").loc[publicacion.TOTAL]
-    assert total["meses"] == 6
-    assert total["wape_sistema"] == pytest.approx(7 / 6)
-    assert total["wape_metodo_actual"] == pytest.approx(19 / 6)
-    assert total["sesgo_sistema_pct"] == pytest.approx(0.5)
-    assert total["cumple_criterios"]
-
-    # Pronostica de más todos los meses (sesgo +2,5 %): no cumple aunque tenga menos error
-    sesgado = publicacion.seguimiento(_demanda_cerrada([3, 2, 3, 2, 3, 2], [4, -4, 4, -4, 4, -4]))
-    assert not sesgado.set_index("segmento").loc[publicacion.TOTAL, "cumple_criterios"]
-
-    # Con menos de 6 meses todavía no cumple
-    corto = publicacion.seguimiento(_demanda_cerrada([1, -1, 1], [3, -3, 3]))
-    assert not corto.set_index("segmento").loc[publicacion.TOTAL, "cumple_criterios"]
