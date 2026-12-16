@@ -5,6 +5,12 @@ FROM python:3.11.18-slim-trixie
 # pip avisa que corre como root: dentro de una imagen es inofensivo.
 RUN pip install --no-cache-dir "mlflow==3.18.0" "psycopg2-binary==2.9.13"
 
+# Sin root (C-02): los artefactos de mlruns/ quedan a nombre del dueño de
+# ${LOJAGAS_DATA_ROOT} (LOJAGAS_UID), no de UID 0
+ARG LOJAGAS_UID=1000
+RUN useradd --create-home --uid ${LOJAGAS_UID} mlflow
+USER mlflow
+
 EXPOSE 5000
 
 # --serve-artifacts: MLflow actúa como proxy de artefactos (el contenedor ML no monta mlruns/)

@@ -80,6 +80,7 @@ En el `.env`, para desarrollo:
 | `LOJAGAS_LAN_IP` | `127.0.0.1` | El ejemplo trae la IP del servidor. |
 | `COMPOSE_FILE` | `docker-compose.yml:compose.dev.yml` | Publica MLflow y Airflow para abrirlos en el navegador. Solo en desarrollo. |
 | `LOJAGAS_IMAGE_TAG` | `dev` | Es la etiqueta que construye `docker compose build`. |
+| `LOJAGAS_UID` | el resultado de `id -u` (casi siempre 1000) | Usuario de las imágenes de trabajo, la interfaz y MLflow: tiene que ser el dueño de `LOJAGAS_DATA_ROOT`. Si se omite, vale 1000. |
 
 Los secretos vienen vacíos a propósito: el compose no arranca hasta que existan.
 
@@ -117,6 +118,14 @@ docker compose exec airflow-scheduler airflow dags trigger prueba_humo
 ```
 
 En un minuto, el DAG `prueba_humo` tiene que terminar en *success* (Airflow en `http://localhost:8080`, con el usuario del `.env`; MLflow en `http://localhost:5000`). Para apagar sin perder nada: `docker compose stop`.
+
+**Cambiar la contraseña del admin de Airflow.** Cambiar `AIRFLOW_ADMIN_PASSWORD` en el `.env` no actualiza un usuario que ya existe: `airflow-init` solo lo crea la primera vez. Para cambiarla:
+
+```bash
+docker compose exec airflow-apiserver airflow users reset-password --username "<usuario del .env>"
+```
+
+Pide la contraseña nueva sin mostrarla. Después se actualiza también en el `.env`, para que una base nueva se cree con la misma. La contraseña llega a `airflow-init` como secreto de Compose (un archivo en `/run/secrets`), así que no aparece en el `docker inspect` del contenedor.
 
 ## 6. Configurar GitHub (lo hace el dueño del repo, una vez)
 
