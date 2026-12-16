@@ -1,28 +1,74 @@
 {% extends "base.html" %}
 {% block contenido %}
-  {% if metricas %}
-    <p>Modelo vigente {{ metricas.version_modelo }}, entrenado el
-       {{ metricas.fecha_entrenamiento }}. MAPE de validación: {{ metricas.mape }}%.</p>
-  {% else %}
-    <p class="aviso">No hay métricas del modelo vigente para este período.</p>
-  {% endif %}
-
-  <h2>Demanda estimada por segmento</h2>
-  {% if predicciones is none or predicciones.empty %}
+  <h2>Pronóstico{% if proximo %} de {{ predicciones.periodo.max().strftime("%m/%Y") }}{% endif %}</h2>
+  {% if not proximo %}
     <p class="aviso">Todavía no hay predicciones publicadas.</p>
   {% else %}
     <table>
-      <thead><tr><th>Período</th><th>Segmento</th><th>Predicho</th><th>Observado</th></tr></thead>
+      <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th>Método</th></tr></thead>
       <tbody>
-      {% for fila in predicciones.itertuples() %}
-        <tr>
-          <td>{{ fila.periodo }}</td>
-          <td>{{ fila.segmento }}</td>
-          <td>{{ fila.cantidad_predicha }}</td>
-          <td>{{ fila.cantidad_observada if fila.cantidad_observada else "—" }}</td>
+      {% for f in proximo %}
+        <tr{% if f.segmento == "total" %} class="total"{% endif %}>
+          <td>{{ f.segmento }}</td>
+          <td class="num">{{ f.cantidad | numero }}</td>
+          <td class="num">{% if f.error_pct is not none %}± {{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
+          <td class="num">{% if f.rango %}{{ f.rango[0] | numero(0) }} a {{ f.rango[1] | numero(0) }}{% else %}—{% endif %}</td>
+          <td>{{ f.metodo }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
+    <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza.</p>
+  {% endif %}
+
+  <h2>Modelo vigente</h2>
+  {% if not metricas %}
+    <p class="aviso">No hay métricas del modelo vigente.</p>
+  {% else %}
+    <p>Versión {{ metricas.version_modelo }}, entrenada el {{ metricas.fecha_entrenamiento.strftime("%d/%m/%Y") }}. Validación: {{ metricas.periodo_evaluado }}.</p>
+    <table>
+      <thead><tr><th>Segmento</th><th class="num">WAPE</th><th class="num">MAPE</th><th class="num">Mejora sobre el método actual</th></tr></thead>
+      <tbody>
+      {% for m in metricas.segmentos %}
+        <tr{% if m.segmento == "total" %} class="total"{% endif %}>
+          <td>{{ m.segmento }}</td>
+          <td class="num">{{ m.wape | numero(2) }} %</td>
+          <td class="num">{{ m.mape | numero(2) }} %</td>
+          <td class="num">{{ m.mejora_sobre_ingenuo | numero }} %</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="nota">Método actual: el mismo mes del año anterior (estacional ingenuo). Mejora: cuánto menos error tiene el modelo, en %.</p>
+    {% if metricas.importancia %}
+      <h3>Variables con más peso</h3>
+      <table>
+        <thead><tr><th>Segmento</th><th>Variable</th><th class="num">Peso medio (t)</th></tr></thead>
+        <tbody>
+        {% for v in metricas.importancia %}
+          <tr><td>{{ v.segmento }}</td><td>{{ v.variable }}</td><td class="num">{{ v.importancia_t | numero }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  {% endif %}
+
+  {% if predicciones is not none and not predicciones.empty %}
+    <h2>Predicho frente a vendido</h2>
+    <table>
+      <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Predicho (t)</th><th class="num">Vendido (t)</th><th class="num">Error</th></tr></thead>
+      <tbody>
+      {% for f in predicciones.itertuples() %}
+        <tr>
+          <td>{{ f.periodo.strftime("%m/%Y") }}</td>
+          <td>{{ f.segmento }}</td>
+          <td class="num">{{ f.cantidad_predicha | numero }}</td>
+          <td class="num">{{ f.cantidad_observada | numero }}</td>
+          <td class="num">{% if f.error_pct == f.error_pct %}{{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="nota">Vendido aparece vacío mientras el mes no se cierra.</p>
   {% endif %}
 {% endblock %}
