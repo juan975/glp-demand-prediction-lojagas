@@ -13,6 +13,24 @@ Para el administrador del sistema. El sistema corre solo; este documento dice qu
 
 Las horas son de Ecuador.
 
+### Cambiar las fechas
+
+Los días se cambian en el `.env`, sin tocar código:
+
+| Variable | Por defecto | Qué cambia |
+|---|---|---|
+| `LOJAGAS_DIA_PREDICCION` | `2` | Día del mes de `prediccion_mensual` |
+| `LOJAGAS_DIA_REENTRENAMIENTO` | `5` | Día del mes de `reentrenamiento` |
+| `LOJAGAS_MESES_REENTRENAMIENTO` | `1,7` | Meses del reentrenamiento (1 a 12, separados por comas) |
+
+Después: `docker compose up -d`, que vuelve a crear los contenedores de Airflow con los valores nuevos. En Airflow, la columna *Next Run* de cada DAG muestra la fecha nueva.
+
+- **Los días van del 1 al 28**, que existen en todos los meses. Un valor fuera de rango no se ignora en silencio: Airflow deja de cargar los DAGs y muestra el error arriba de la lista. Se corrige el `.env` y se vuelve a levantar.
+- **Cualquier día, el sistema solo usa meses cerrados.** Si la predicción corre el 16 de diciembre, procesa noviembre y predice enero; diciembre queda fuera porque no ha terminado. Las fuentes externas ajustan solas su rezago al día elegido.
+- **El reentrenamiento se detiene si los datos no están al día.** Antes de entrenar comprueba que los datos lleguen al último mes que la predicción mensual ya debió procesar. Si no llegan (por ejemplo, porque la corrida del mes falló), se detiene con un mensaje que dice qué correr primero, en vez de entrenar con datos viejos. Por eso conviene que el día del reentrenamiento sea posterior al de la predicción; si es anterior, entrena con un mes menos.
+- **Cuanto más tarde corre la predicción, menos anticipación queda** para el pedido del mes pronosticado, pero más tiempo tiene Odoo para registrar las facturas tardías del mes cerrado (ADR-0014).
+- **Lanzar un DAG a mano funciona cualquier día:** *Trigger DAG*, con `fecha_ejecucion` si se quiere simular otra fecha.
+
 ## Cada mes, el día 2 o 3
 
 1. En Airflow, la corrida de `prediccion_mensual` del día está en verde. **`ingesta_externas` puede quedar en rojo sin que importe:** si Copernicus no responde, la predicción sigue, porque el modelo no usa el clima.

@@ -133,8 +133,13 @@ def test_sin_clima_en_raw_el_tramo_sigue(tmp_path):
     assert features["dias_venta"].notna().all()
 
 
-def test_dia_de_ejecucion_coincide_con_el_dag():
-    """El rezago del clima depende del día en que corre el DAG: los dos valores van juntos."""
+def test_dia_de_ejecucion_coincide_con_el_dag(monkeypatch):
+    """El rezago del clima depende del día en que corre el DAG: el schedule y los contenedores
+    leen la misma variable del .env, con el mismo valor por defecto."""
+    monkeypatch.delenv("LOJAGAS_DIA_PREDICCION", raising=False)
+    comun = Path("dags/_comun.py").read_text(encoding="utf-8")
     dag = Path("dags/prediccion_mensual.py").read_text(encoding="utf-8")
-    dia = re.search(r'schedule="\S+ \S+ (\d+) \* \*"', dag).group(1)
-    assert int(dia) == Config().dia_ejecucion
+    defecto = re.search(r'_dia\("LOJAGAS_DIA_PREDICCION", (\d+)\)', comun).group(1)
+    assert int(defecto) == Config().dia_ejecucion
+    assert 'schedule=f"0 6 {DIA_PREDICCION} * *"' in dag
+    assert '"LOJAGAS_DIA_PREDICCION": str(DIA_PREDICCION)' in comun  # llega a los contenedores

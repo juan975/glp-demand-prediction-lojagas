@@ -26,3 +26,4 @@ El EDA apoya el día 2: por el orden de `factura_id`, como máximo el 0,02 % de 
 ## Consecuencias
 - La respuesta fija el día de ejecución y el horizonte. Ambos se registran aquí, en la model card y en la sección 3.4.5.5 del Word.
 - Hay que decidirlo **antes del EDA**. Cambiar el `cron` es una línea; cambiar el horizonte después de entrenar obliga a repetir los experimentos A y B.
+- Desde dic 2026 el día no está en el código: es `LOJAGAS_DIA_PREDICCION` en el `.env` (2 por defecto), y el mismo valor llega a los contenedores para el rezago de las fuentes externas. Cuando Lojagas confirme su fecha límite, se ajusta ahí sin un despliegue. El horizonte sí sigue fijo en el código.
