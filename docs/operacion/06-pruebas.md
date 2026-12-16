@@ -106,10 +106,10 @@ Esperado: el disco aparece como `crypto_LUKS`; `passwordauthentication no` y `pe
 
 **S11. Vulnerabilidades conocidas en las dependencias**
 ```bash
-uv export --frozen --no-hashes --all-extras --no-dev > /tmp/requisitos.txt
-uvx pip-audit -r /tmp/requisitos.txt
+uv export --frozen --no-hashes --all-extras --no-dev --no-emit-project > /tmp/requisitos.txt
+uvx --python 3.11 pip-audit -r /tmp/requisitos.txt --no-deps --disable-pip
 ```
-Esperado: sin vulnerabilidades, o cada una anotada con su motivo (por ejemplo, una que afecta una función que el sistema no usa, como la CVE de MLflow que el ADR-0015 explica). Es la única prueba que necesita internet además de las salidas del sistema.
+Esperado: `No known vulnerabilities found`, o cada una anotada con su motivo (por ejemplo, una que afecta una función que el sistema no usa, como la CVE de MLflow que el ADR-0015 explica). Una vulnerabilidad con versión corregida se resuelve con `uv lock --upgrade-package <paquete>`, las pruebas y un PR. `--no-emit-project` deja fuera al propio sistema, y `--python 3.11` es la versión del proyecto. Es la única prueba que necesita internet además de las salidas del sistema.
 
 ## Funcionamiento
 

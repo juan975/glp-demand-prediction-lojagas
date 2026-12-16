@@ -54,6 +54,8 @@ docker compose exec airflow-scheduler airflow dags test prueba_humo
 
 No se actualiza entre el día 1 y el día 3 de un mes, ni del 4 al 6 de enero y de julio.
 
+Para bajar versiones nuevas de las imágenes de terceros (PostgreSQL y el proxy), `docker compose pull --ignore-buildable`. Sin `--ignore-buildable`, Compose intenta bajar también las imágenes que el sistema construye (`lojagas/…`) y muestra "pull access denied": es un aviso esperado, no un error. No se usa `pull_policy: build` en el compose porque reconstruye las imágenes en cada `up`, y la imagen dejaría de ser la que se etiquetó con el commit.
+
 **Cambiar la contraseña de la consola de Airflow:**
 
 ```bash
