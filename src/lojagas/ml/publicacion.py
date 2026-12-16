@@ -134,7 +134,10 @@ def construir(
     corrida = MlflowClient(cfg.mlflow_uri).get_run(vigente.run_id)
     params = corrida.data.params
     mlflow.set_tracking_uri(cfg.mlflow_uri)
-    importancia = mlflow.load_table(ARCHIVO_IMPORTANCIA, run_ids=[vigente.run_id])
+    # Por la URI de la corrida: `mlflow.load_table` la busca solo en el experimento activo,
+    # y en el contenedor de la tarea `predecir`, que arranca de cero, ese es "Default"
+    tabla = mlflow.artifacts.load_dict(f"runs:/{vigente.run_id}/{ARCHIVO_IMPORTANCIA}")
+    importancia = pd.DataFrame(tabla["data"], columns=tabla["columns"])
     return {
         TABLA_DEMANDA: demanda_mensual(pronosticos, observado),
         TABLA_METRICAS: metricas_vigentes(
