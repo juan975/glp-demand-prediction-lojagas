@@ -23,7 +23,10 @@ ARG GIT_SHA=dev
 ENV LOJAGAS_GIT_SHA=${GIT_SHA}
 
 # Usuario sin privilegios
-RUN useradd --create-home lojagas
+# UID fijo (LOJAGAS_UID, por defecto 1000): tiene que ser el dueño de
+# ${LOJAGAS_DATA_ROOT} en el servidor, o el contenedor no puede escribir en el Lakehouse
+ARG LOJAGAS_UID=1000
+RUN useradd --create-home --uid ${LOJAGAS_UID} lojagas
 USER lojagas
 
 ENTRYPOINT ["lojagas"]

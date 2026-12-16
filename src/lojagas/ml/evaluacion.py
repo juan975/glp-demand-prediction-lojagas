@@ -2,9 +2,9 @@
 
 Toma la última corrida de `pipeline_entrenamiento`, exige que la configuración congelada
 supere al estacional ingenuo en el WAPE del total y, si lo supera, registra su modelo en el
-Model Registry con alias "candidato". La promoción a "produccion" es manual hasta el
-ADR-0007. La importancia de las variables (SHAP) se calcula sobre los últimos 12 meses
-cerrados y queda en la misma corrida, para los reportes.
+Model Registry con alias "candidato". La promoción a "produccion" es manual, con la
+lista de verificación del ADR-0007. La importancia de las variables (SHAP) se calcula
+sobre los últimos 12 meses cerrados y queda en la misma corrida, para los reportes.
 """
 
 from __future__ import annotations

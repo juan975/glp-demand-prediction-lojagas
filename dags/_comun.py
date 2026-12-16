@@ -54,7 +54,7 @@ ENV_COMUN = {
 # `params.fecha_ejecucion` permite simular o reprocesar una corrida desde la UI.
 FECHA_EJECUCION = "{{ params.fecha_ejecucion or ds }}"
 
-SECRETOS_ODOO = ("ODOO_URL", "ODOO_DB", "ODOO_API_KEY")
+SECRETOS_ODOO = ("ODOO_URL", "ODOO_API_KEY")
 SECRETO_PII = ("LOJAGAS_PII_SALT",)
 SECRETOS_CDS = ("CDSAPI_URL", "CDSAPI_KEY")  # ERA5-Land (Copernicus)
 
