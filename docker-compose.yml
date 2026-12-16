@@ -52,7 +52,10 @@ services:
     restart: unless-stopped
 
   mlflow:
-    build: docker/mlflow
+    build:
+      context: docker/mlflow
+      args: &uid
+        LOJAGAS_UID: ${LOJAGAS_UID:-1000}
     image: lojagas/mlflow:local
     environment:
       MLFLOW_BACKEND_URI: postgresql+psycopg2://mlflow:${MLFLOW_DB_PASSWORD}@postgres:5432/db_mlflow
@@ -83,14 +86,19 @@ services:
 
   airflow-init:
     <<: *airflow-common
+    # La contraseña llega como secreto (un archivo en /run/secrets), no en el comando:
+    # así no queda a la vista en el `docker inspect` del contenedor
+    secrets: [airflow_admin_password]
     command:
       - bash
       - -c
       - |
         airflow db migrate || exit 1
+        [ -s /run/secrets/airflow_admin_password ] || { echo "ERROR: falta AIRFLOW_ADMIN_PASSWORD en .env"; exit 1; }
         [ -n "$$(ls -A /opt/airflow/dags)" ] || { echo "ERROR: /opt/airflow/dags vacio; revisar el bind mount ./dags"; exit 1; }
         airflow users create --role Admin \
-          --username "${AIRFLOW_ADMIN_USER}" --password "${AIRFLOW_ADMIN_PASSWORD}" \
+          --username "${AIRFLOW_ADMIN_USER}" \
+          --password "$$(cat /run/secrets/airflow_admin_password)" \
           --firstname Admin --lastname Lojagas --email admin@lojagas.local \
           || echo "Aviso: no se creó el usuario (¿ya existe?)"
     restart: "no"
@@ -114,7 +122,6 @@ services:
       # Secretos solo aquí (R12): con LocalExecutor, el scheduler ejecuta las tareas y
       # cada una recibe únicamente los suyos (dags/_comun.py). No se serializan en db_airflow.
       ODOO_URL: ${ODOO_URL}
-      ODOO_DB: ${ODOO_DB}
       ODOO_API_KEY: ${ODOO_API_KEY}
       CDSAPI_URL: ${CDSAPI_URL}
       CDSAPI_KEY: ${CDSAPI_KEY}
@@ -139,6 +146,7 @@ services:
     build:
       context: .
       dockerfile: docker/ingesta/Dockerfile
+      args: *uid
     image: lojagas/ingesta:${LOJAGAS_IMAGE_TAG}
 
   procesamiento:
@@ -146,6 +154,7 @@ services:
     build:
       context: .
       dockerfile: docker/procesamiento/Dockerfile
+      args: *uid
     image: lojagas/procesamiento:${LOJAGAS_IMAGE_TAG}
 
   ml:
@@ -153,6 +162,7 @@ services:
     build:
       context: .
       dockerfile: docker/ml/Dockerfile
+      args: *uid
     image: lojagas/ml:${LOJAGAS_IMAGE_TAG}
 
   # --- Tablero de consulta: único aplicativo permanente (ADR-0011) ---
@@ -160,6 +170,7 @@ services:
     build:
       context: .
       dockerfile: docker/interfaz/Dockerfile
+      args: *uid
     image: lojagas/interfaz:${LOJAGAS_IMAGE_TAG}
     environment:
       LOJAGAS_LAKEHOUSE: /data/lakehouse
@@ -195,3 +206,7 @@ networks:
 
 volumes:
   airflow_logs:
+
+secrets:
+  airflow_admin_password:
+    environment: AIRFLOW_ADMIN_PASSWORD

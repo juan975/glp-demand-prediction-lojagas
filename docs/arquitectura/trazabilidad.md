@@ -27,6 +27,7 @@ Esta tabla demuestra la correspondencia entre las vistas del 4+1 (ISO/IEC/IEEE 4
 | _(no aparece en el conceptual)_ | Proxy Docker (HAProxy, TCP 2375) | `docker-compose.yml` → `docker-proxy` | — |
 | _(no aparece en el conceptual)_ | PostgreSQL: `db_airflow`, `db_mlflow` → `pg_data/` | `docker/postgres/init/01-bases.sh` | — |
 | _(verificación de la plataforma)_ | Airflow → contenedor de trabajo | `dags/prueba_humo.py` | `contenedor_lakehouse_mlflow` |
+| _(mantenimiento de la plataforma)_ | Airflow (scheduler) → `airflow_logs` | `dags/limpieza_logs.py` | `borrar_logs_antiguos` |
 
 ### Componentes del diagrama de despliegue → código
 

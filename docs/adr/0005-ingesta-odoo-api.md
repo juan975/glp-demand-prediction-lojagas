@@ -38,5 +38,5 @@ Implementación en `src/lojagas/ingesta/odoo_api.py`:
 
 ## Consecuencias
 - La fidelidad al diccionario `ventas_ml_dataset.md` depende de que Lojagas mantenga el endpoint. El documento de la API dice 157 columnas; el diccionario, unas 170. Lo que importa son las columnas que pasan la lista blanca de `anonimizacion.py`.
-- `ODOO_DB` ya no se usa. Se quita del compose y de `dags/_comun.py` en otro cambio.
+- `ODOO_DB` ya no se usa: se quitó del compose, de `dags/_comun.py` y de `comun/config.py` (dic 2026).
 - El dataset de compras queda disponible (`extraer_compras`), pero todavía no se guarda en Raw.

@@ -19,7 +19,6 @@ class Config:
         default_factory=lambda: os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000")
     )
     odoo_url: str = field(default_factory=lambda: os.environ.get("ODOO_URL", ""))
-    odoo_db: str = field(default_factory=lambda: os.environ.get("ODOO_DB", ""))
     odoo_api_key: str = field(default_factory=lambda: os.environ.get("ODOO_API_KEY", ""))
     pii_salt: str = field(default_factory=lambda: os.environ.get("LOJAGAS_PII_SALT", ""))
 
