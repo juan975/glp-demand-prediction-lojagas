@@ -14,7 +14,6 @@ dependencies = [
     "numpy>=1.26",
     "pyarrow>=16",
     "deltalake>=1.0",
-    "pandera>=0.24",
 ]
 
 [project.optional-dependencies]
@@ -30,12 +29,13 @@ ingesta = [
 # Contenedor Procesamiento: curación e ingeniería de características (incluye SIG)
 procesamiento = [
     "geopandas>=1.0",
+    "pandera>=0.24",  # contratos de datos: solo los usa la curación
 ]
 # Contenedor Interfaz: tablero de consulta de solo lectura (ADR-0011).
 # Sin cliente de MLflow ni de PostgreSQL: este contenedor solo lee archivos.
 interfaz = [
     "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
+    "uvicorn>=0.32",  # sin [standard]: uvloop, httptools y watchfiles no hacen falta aquí
     "jinja2>=3.1",
 ]
 # Contenedor ML (sin torch: se instala aparte, ver extra "lstm")
