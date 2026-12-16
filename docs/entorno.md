@@ -119,6 +119,8 @@ docker compose exec airflow-scheduler airflow dags trigger prueba_humo
 
 En un minuto, el DAG `prueba_humo` tiene que terminar en *success* (Airflow en `http://localhost:8080`, con el usuario del `.env`; MLflow en `http://localhost:5000`). Para apagar sin perder nada: `docker compose stop`.
 
+**Después de reiniciar Docker Desktop:** `docker compose up -d --force-recreate`. Docker Desktop monta las carpetas de WSL por una ruta interna que cambia al reiniciar, y los contenedores creados antes quedan apuntando a la vieja. Pasó el 16 de diciembre: el proxy del socket no arrancó (`not a directory`) y PostgreSQL vio una carpeta vacía y creó una base nueva sin los usuarios `airflow` y `mlflow`, así que Airflow y MLflow fallaban con *password authentication failed*. Los datos reales no se tocan: siguen en `LOJAGAS_DATA_ROOT`. Recrear los contenedores los vuelve a montar bien. En el servidor no pasa, porque Docker Engine corre nativo.
+
 **Cambiar la contraseña del admin de Airflow.** Cambiar `AIRFLOW_ADMIN_PASSWORD` en el `.env` no actualiza un usuario que ya existe: `airflow-init` solo lo crea la primera vez. Para cambiarla:
 
 ```bash
