@@ -13,6 +13,8 @@ interfaz solo leen.
     periodo              fecha    primer día del mes pronosticado
     segmento             texto    domestico, industrial o agroindustrial
     cantidad_predicha    número   toneladas de GLP
+    cantidad_metodo_actual número toneladas vendidas el mismo mes del año anterior: el
+                                  pronóstico del método que Lojagas usa hoy
     cantidad_observada   número   toneladas vendidas; vacía mientras el mes no se cierra
     metodo               texto    con qué se pronosticó (ver ml/modelos/por_segmento.py)
     version_modelo       texto    versión del Model Registry de MLflow
@@ -23,6 +25,12 @@ al entrenarlo. Una fila por segmento y otra para el total.
 
     segmento, version_modelo, alias, fecha_entrenamiento, wape, mape, mae, rmse, r2,
     mejora_sobre_ingenuo (% de WAPE frente al estacional ingenuo), periodo_evaluado
+
+**seguimiento**: el sistema frente al método actual en los meses ya cerrados que el sistema
+pronosticó (modo de acompañamiento, ADR-0017). Una fila por segmento y otra para el total.
+
+    segmento, meses, desde, hasta, wape_sistema, wape_metodo_actual, sesgo_sistema_pct
+    (+ pronosticó de más), peor_mes_pct, cumple_criterios (los del ADR-0017, en el total)
 
 **importancia_variables**: cuánto pesa cada variable en la predicción (SHAP, en toneladas),
 de los segmentos que se predicen con un modelo con variables.
@@ -56,10 +64,13 @@ from lojagas.ml.pipeline_entrenamiento import PRINCIPAL, REFERENCIA
 TABLA_DEMANDA = "demanda_mensual"
 TABLA_METRICAS = "metricas_modelo_vigente"
 TABLA_IMPORTANCIA = "importancia_variables"
+TABLA_SEGUIMIENTO = "seguimiento"
+TOTAL = "total"
 COLUMNAS_DEMANDA = [
     "periodo",
     "segmento",
     "cantidad_predicha",
+    "cantidad_metodo_actual",
     "cantidad_observada",
     "metodo",
     "version_modelo",
@@ -75,16 +86,41 @@ COLUMNAS_METRICAS = [
     "periodo_evaluado",
 ]
 COLUMNAS_IMPORTANCIA = ["segmento", "variable", "importancia_t", "efecto_medio_t"]
+TIPOS_SEGUIMIENTO = {
+    "segmento": "str",
+    "meses": "int64",
+    "desde": "str",
+    "hasta": "str",
+    "wape_sistema": "float64",
+    "wape_metodo_actual": "float64",
+    "sesgo_sistema_pct": "float64",
+    "peor_mes_pct": "float64",
+    "cumple_criterios": "bool",
+}
+# Criterios para pasar del modo de acompañamiento al uso (ADR-0017, propuestos), sobre el
+# total: al menos estos meses cerrados, menos error que el método actual, y además:
+MESES_MINIMOS = 6
+SESGO_MAXIMO_PCT = 2.0  # que no pronostique sistemáticamente de más ni de menos
+PEOR_MES_MAXIMO_PCT = 5.0  # que ningún mes se equivoque tanto como para cambiar el pedido
 
 
 def demanda_mensual(pronosticos: pd.DataFrame, observado: pd.DataFrame) -> pd.DataFrame:
-    """Cada pronóstico junto a lo que se vendió ese mes, si ya se cerró."""
+    """Cada pronóstico junto a lo que se vendió ese mes, si ya se cerró, y a lo que habría
+    pronosticado el método actual de Lojagas: lo vendido el mismo mes del año anterior."""
     real = observado[["mes", "segmento", "toneladas"]].dropna(subset=["toneladas"])
-    real = real.assign(mes=pd.to_datetime(real["mes"]).dt.date)
-    out = pronosticos.assign(
-        mes=pd.to_datetime(pronosticos["mes"]).dt.date,
-        datos_hasta=pd.to_datetime(pronosticos["datos_hasta"]).dt.date,
-    ).merge(real, on=["mes", "segmento"], how="left", validate="one_to_one")
+    meses = pd.to_datetime(real["mes"])
+    anterior = real.assign(mes=(meses + pd.DateOffset(months=12)).dt.date).rename(
+        columns={"toneladas": "cantidad_metodo_actual"}
+    )
+    real = real.assign(mes=meses.dt.date)
+    out = (
+        pronosticos.assign(
+            mes=pd.to_datetime(pronosticos["mes"]).dt.date,
+            datos_hasta=pd.to_datetime(pronosticos["datos_hasta"]).dt.date,
+        )
+        .merge(real, on=["mes", "segmento"], how="left", validate="one_to_one")
+        .merge(anterior, on=["mes", "segmento"], how="left", validate="one_to_one")
+    )
     out = out.rename(
         columns={
             "mes": "periodo",
@@ -93,6 +129,48 @@ def demanda_mensual(pronosticos: pd.DataFrame, observado: pd.DataFrame) -> pd.Da
         }
     )
     return out[COLUMNAS_DEMANDA].sort_values(["periodo", "segmento"]).reset_index(drop=True)
+
+
+def seguimiento(demanda: pd.DataFrame) -> pd.DataFrame:
+    """El sistema frente al método actual en los meses cerrados que el sistema pronosticó, por
+    segmento y en total (la suma de los segmentos de cada mes). Sin meses cerrados todavía,
+    la tabla queda vacía."""
+    cerrados = demanda.dropna(subset=["cantidad_observada", "cantidad_metodo_actual"])
+    columnas = ["cantidad_predicha", "cantidad_metodo_actual", "cantidad_observada"]
+    partes = {s: g for s, g in cerrados.groupby("segmento")}
+    if not cerrados.empty:
+        partes[TOTAL] = cerrados.groupby("periodo", as_index=False)[columnas].sum()
+    filas = []
+    for segmento, g in partes.items():
+        real = g["cantidad_observada"]
+        error = g["cantidad_predicha"] - real
+        fila = {
+            "segmento": segmento,
+            "meses": len(g),
+            "desde": f"{pd.Timestamp(g['periodo'].min()):%Y-%m}",
+            "hasta": f"{pd.Timestamp(g['periodo'].max()):%Y-%m}",
+            "wape_sistema": error.abs().sum() / real.sum() * 100,
+            "wape_metodo_actual": (g["cantidad_metodo_actual"] - real).abs().sum()
+            / real.sum()
+            * 100,
+            "sesgo_sistema_pct": error.sum() / real.sum() * 100,
+            "peor_mes_pct": (error.abs() / real).max() * 100,
+        }
+        fila["cumple_criterios"] = bool(
+            fila["meses"] >= MESES_MINIMOS
+            and fila["wape_sistema"] < fila["wape_metodo_actual"]
+            and abs(fila["sesgo_sistema_pct"]) <= SESGO_MAXIMO_PCT
+            and fila["peor_mes_pct"] <= PEOR_MES_MAXIMO_PCT
+        )
+        filas.append(fila)
+    tabla = pd.DataFrame(filas, columns=list(TIPOS_SEGUIMIENTO)).astype(TIPOS_SEGUIMIENTO)
+    orden = tabla["segmento"].eq(TOTAL)
+    return (
+        tabla.assign(_o=orden)
+        .sort_values(["_o", "segmento"])
+        .drop(columns="_o")
+        .reset_index(drop=True)
+    )
 
 
 def metricas_vigentes(
@@ -138,8 +216,10 @@ def construir(
     # y en el contenedor de la tarea `predecir`, que arranca de cero, ese es "Default"
     tabla = mlflow.artifacts.load_dict(f"runs:/{vigente.run_id}/{ARCHIVO_IMPORTANCIA}")
     importancia = pd.DataFrame(tabla["data"], columns=tabla["columns"])
+    demanda = demanda_mensual(pronosticos, observado)
     return {
-        TABLA_DEMANDA: demanda_mensual(pronosticos, observado),
+        TABLA_DEMANDA: demanda,
+        TABLA_SEGUIMIENTO: seguimiento(demanda),
         TABLA_METRICAS: metricas_vigentes(
             corrida.data.metrics,
             version=str(vigente.version),

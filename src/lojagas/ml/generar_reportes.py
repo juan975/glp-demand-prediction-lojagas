@@ -39,12 +39,17 @@ def tabla_pronostico(
     demanda: pd.DataFrame, metricas: pd.DataFrame, objetivo: pd.Timestamp
 ) -> pd.DataFrame:
     """El mes pronosticado por segmento y el total, con el error medio esperado (el WAPE del
-    walk-forward) y el rango que resulta de aplicarlo."""
+    walk-forward), el rango que resulta de aplicarlo y lo que pronostica el método actual."""
     mes = demanda[pd.to_datetime(demanda["periodo"]) == objetivo]
     if mes.empty:
         raise ValueError(f"No hay pronóstico publicado para {objetivo:%Y-%m}")
-    tabla = mes[["segmento", "cantidad_predicha", "metodo"]].copy()
-    tabla.loc[len(tabla)] = [TOTAL, tabla["cantidad_predicha"].sum(), "suma de los segmentos"]
+    tabla = mes[["segmento", "cantidad_predicha", "cantidad_metodo_actual", "metodo"]].copy()
+    tabla.loc[len(tabla)] = [
+        TOTAL,
+        tabla["cantidad_predicha"].sum(),
+        tabla["cantidad_metodo_actual"].sum(),
+        "suma de los segmentos",
+    ]
     wape = metricas.set_index("segmento")["wape"]
     tabla["error_medio_esperado_pct"] = tabla["segmento"].map(wape)
     margen = tabla["cantidad_predicha"] * tabla["error_medio_esperado_pct"] / 100
@@ -55,11 +60,13 @@ def tabla_pronostico(
 
 
 def historico(demanda: pd.DataFrame) -> pd.DataFrame:
-    """Pronóstico frente a lo vendido, con el error de cada mes ya cerrado (%)."""
-    error = (demanda["cantidad_predicha"] - demanda["cantidad_observada"]) / demanda[
-        "cantidad_observada"
-    ]
-    return demanda.assign(error_pct=error * 100)
+    """Pronóstico del sistema y del método actual frente a lo vendido, con el error de cada
+    uno en los meses ya cerrados (%)."""
+    real = demanda["cantidad_observada"]
+    return demanda.assign(
+        error_pct=(demanda["cantidad_predicha"] - real) / real * 100,
+        error_metodo_actual_pct=(demanda["cantidad_metodo_actual"] - real) / real * 100,
+    )
 
 
 def escribir_excel(
@@ -68,10 +75,12 @@ def escribir_excel(
     demanda: pd.DataFrame,
     metricas: pd.DataFrame,
     importancia: pd.DataFrame,
+    seguimiento: pd.DataFrame,
 ) -> Path:
     hojas = {
         "Pronostico": pronostico,
         "Historico": historico(demanda),
+        "Seguimiento": seguimiento,
         "Metricas": metricas,
         "Importancia": importancia,
     }
@@ -129,9 +138,12 @@ def escribir_pdf(
 
     pdf.set_font("Helvetica", size=10)
     with pdf.table(
-        col_widths=(30, 25, 25, 40, 60), text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "LEFT")
+        col_widths=(28, 22, 24, 36, 26, 54),
+        text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "LEFT"),
     ) as tabla:
-        tabla.row(["Segmento", "Toneladas", "Error medio", "Rango esperado", "Método"])
+        tabla.row(
+            ["Segmento", "Toneladas", "Error medio", "Rango esperado", "Método actual", "Método"]
+        )
         for _, fila in pronostico.iterrows():
             tabla.row(
                 [
@@ -139,6 +151,7 @@ def escribir_pdf(
                     _numero(fila["cantidad_predicha"]),
                     f"± {_numero(fila['error_medio_esperado_pct'])} %",
                     f"{_numero(fila['rango_bajo'], 0)} a {_numero(fila['rango_alto'], 0)}",
+                    _numero(fila["cantidad_metodo_actual"]),
                     str(fila["metodo"]),
                 ]
             )
@@ -149,7 +162,8 @@ def escribir_pdf(
         4,
         "Error medio: WAPE del modelo en la validación walk-forward "
         f"({vigente['periodo_evaluado']}), cada mes pronosticado con dos meses de anticipación. "
-        "El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza.",
+        "El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza. "
+        "Método actual: lo vendido el mismo mes del año anterior.",
         new_x=XPos.LMARGIN,
         new_y=YPos.NEXT,
     )
@@ -181,12 +195,13 @@ def escribir_pdf(
 
 def ejecutar(cfg: Config, periodo: str) -> dict:
     """Genera el Excel y el PDF del mes que se predijo en la corrida de `periodo`."""
-    demanda, metricas, importancia = (
+    demanda, metricas, importancia, seguimiento = (
         lakehouse.leer(cfg.lakehouse, "predicciones", tabla)
         for tabla in (
             publicacion.TABLA_DEMANDA,
             publicacion.TABLA_METRICAS,
             publicacion.TABLA_IMPORTANCIA,
+            publicacion.TABLA_SEGUIMIENTO,
         )
     )
     objetivo = mes_objetivo(periodo, cfg.horizonte_meses)
@@ -194,7 +209,9 @@ def ejecutar(cfg: Config, periodo: str) -> dict:
     cfg.reportes.mkdir(parents=True, exist_ok=True)
     base = cfg.reportes / f"pronostico_glp_{objetivo:%Y-%m}"
     rutas = [
-        escribir_excel(base.with_suffix(".xlsx"), pronostico, demanda, metricas, importancia),
+        escribir_excel(
+            base.with_suffix(".xlsx"), pronostico, demanda, metricas, importancia, seguimiento
+        ),
         escribir_pdf(base.with_suffix(".pdf"), pronostico, metricas, importancia, objetivo),
     ]
     return {"reportes": [str(r) for r in rutas]}
