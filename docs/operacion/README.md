@@ -9,5 +9,6 @@ Documentos para poner en marcha, operar y usar el sistema de predicción de dema
 | [Operación](03-operacion.md) | Administrador del sistema | Cada mes, cada semestre y cuando algo falla |
 | [Respaldo y recuperación](04-respaldo.md) | Administrador del sistema y TI | Cada mes, y si se pierde el servidor |
 | [Manual del tablero](05-manual-tablero.md) | Área de planificación | Cada mes, al consultar el pronóstico |
+| [Ruta de pruebas](06-pruebas.md) | Administrador del sistema y equipo del proyecto | Al instalar, después de cada actualización y una vez al año |
 
 El diseño detrás de estos procedimientos está en la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md) y en los [ADR](../adr/README.md). El entorno de desarrollo, que no se usa en el servidor, está en [`docs/entorno.md`](../entorno.md).

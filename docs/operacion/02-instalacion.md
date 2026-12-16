@@ -107,6 +107,15 @@ sudo ufw allow from <IP del administrador> to any port 22 proto tcp
 sudo ufw enable
 ```
 
+SSH solo con llave, nunca con contraseña. Primero, desde el equipo del administrador, `ssh-copy-id <usuario>@<IP de la VM>` y comprobar que entra sin pedir contraseña. Después, en el servidor:
+
+```bash
+printf "PasswordAuthentication no\nPermitRootLogin no\n" | sudo tee /etc/ssh/sshd_config.d/90-lojagas.conf
+sudo systemctl reload ssh
+```
+
+Antes de cerrar la sesión abierta, entrar desde otra terminal para confirmar que la llave funciona.
+
 ## 8. Comprobaciones
 
 Desde el equipo del administrador, abrir el túnel a las consolas (la ventana queda abierta):
@@ -115,7 +124,7 @@ Desde el equipo del administrador, abrir el túnel a las consolas (la ventana qu
 ssh -L 8080:172.30.0.11:8080 -L 5000:172.30.0.10:5000 <usuario>@<IP de la VM>
 ```
 
-Airflow queda en `http://localhost:8080` y MLflow en `http://localhost:5000`. Luego, las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
+Airflow queda en `http://localhost:8080` y MLflow en `http://localhost:5000`. Luego, la [ruta de pruebas](06-pruebas.md) completa, que incluye las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
 
 ```bash
 docker compose exec airflow-scheduler airflow dags test prueba_humo
