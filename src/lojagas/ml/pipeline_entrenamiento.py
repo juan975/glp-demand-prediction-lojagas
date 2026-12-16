@@ -3,8 +3,8 @@
 `ejecutar` mide la configuración congelada (`modelos/por_segmento.py`) con el mismo
 walk-forward de los notebooks, junto con sus alternativas y el estacional ingenuo, y deja
 en la corrida el modelo final entrenado con todo el histórico. Elegir y registrar lo hace
-`evaluacion.py`. Política (hasta que exista el ADR de promoción): el modelo queda con alias
-"candidato"; pasarlo a "produccion" es una acción MANUAL y revisada.
+`evaluacion.py`. El modelo queda con alias "candidato"; pasarlo a "produccion" es una
+acción MANUAL y revisada (ADR-0007).
 
 `validacion_cruzada` es la versión por fold y con el catálogo, para comparar familias de
 modelos en la exploración.
