@@ -9,14 +9,21 @@ repos:
       - id: end-of-file-fixer
       - id: trailing-whitespace
 
-  # Misma versión que ruff en uv.lock (la del CI): con versiones distintas, el hook
-  # y el CI aplican reglas distintas y se contradicen.
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+  # ruff desde uv.lock, el mismo que usa el CI: una sola versión, definida en un solo
+  # lugar. Con dos versiones, el hook y el CI aplican reglas distintas y se contradicen.
+  # --no-sync: el hook no instala ni quita nada del entorno.
+  - repo: local
     hooks:
       - id: ruff-check
-        args: [--fix]
+        name: ruff check
+        entry: uv run --no-sync ruff check --fix
+        language: system
+        types_or: [python, pyi, jupyter]
       - id: ruff-format
+        name: ruff format
+        entry: uv run --no-sync ruff format
+        language: system
+        types_or: [python, pyi, jupyter]
 
   - repo: https://github.com/kynan/nbstripout
     rev: 0.7.1
