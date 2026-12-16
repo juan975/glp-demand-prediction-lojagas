@@ -56,6 +56,8 @@ Se desarrolla bajo **Design Science Research**, con **CRISP-DM** como subproceso
     │                      04 a 07 (datos, protección, seguridad, pruebas), trazabilidad.md
     ├── adr/              decisiones de arquitectura
     ├── entorno.md        instalación del entorno de desarrollo
+    ├── operacion/        servidor de Lojagas: requisitos, instalación, operación,
+    │                      respaldo y manual del tablero
     ├── inconsistencias.md   cómo se usa el backlog (issues con la etiqueta `tesis`)
     ├── model_card.md     ISO/IEC 23053
     └── registro_riesgos.md  ISO/IEC 23894
