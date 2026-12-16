@@ -157,6 +157,9 @@ def test_flujo_completo_con_mlflow_local(tmp_path, features):
     MlflowClient(cfg.mlflow_uri).set_registered_model_alias(
         cfg.modelo_registrado, cfg.alias_produccion, resultado["version"]
     )
+    # En la plataforma, `predecir` corre en un contenedor nuevo: su experimento activo es
+    # "Default", no el del entrenamiento. Nada de la predicción puede depender de eso
+    mlflow.set_experiment(experiment_id="0")
     predictor.ejecutar(cfg, ULTIMO_CERRADO)
     predictor.ejecutar(cfg, ULTIMO_CERRADO)  # un reintento de Airflow no duplica filas
     # Reportes solo lee la zona Predicciones (diagrama de despliegue): funciona sin MLflow
