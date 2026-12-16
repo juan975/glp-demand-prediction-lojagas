@@ -176,3 +176,18 @@ def test_nombres_de_tablas_iguales_a_los_de_la_publicacion():
     from lojagas.ml.generar_reportes import NOMBRES_METODO
 
     assert interfaz.NOMBRES_METODO == NOMBRES_METODO
+
+
+def test_tablero_tolera_tablas_publicadas_por_la_version_anterior(con_datos, tmp_path):
+    """Al actualizar el sistema, las tablas de la zona Predicciones siguen siendo las de la
+    versión anterior hasta la próxima predicción: el tablero no puede caerse por eso."""
+    from lojagas.comun import lakehouse
+
+    raiz = tmp_path / "lakehouse"
+    vieja = lakehouse.leer(raiz, "predicciones", "demanda_mensual").drop(
+        columns="cantidad_metodo_actual"
+    )
+    lakehouse.escribir(vieja, raiz, "predicciones", "demanda_mensual", modo="overwrite")
+    r = cliente.get("/")
+    assert r.status_code == 200
+    assert "Pronóstico de 01/2027" in r.text

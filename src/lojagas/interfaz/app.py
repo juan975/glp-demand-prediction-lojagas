@@ -83,6 +83,10 @@ def leer_predicciones(cfg: Config) -> pd.DataFrame | None:
     if df is None:
         return None
     df = df.assign(periodo=pd.to_datetime(df["periodo"]))
+    if "cantidad_metodo_actual" not in df.columns:
+        # Publicada por una versión anterior al modo de acompañamiento (ADR-0017): hasta la
+        # próxima predicción, el tablero la muestra vacía en vez de caerse
+        df = df.assign(cantidad_metodo_actual=float("nan"))
     real = df["cantidad_observada"]
     return df.assign(
         error_pct=(df["cantidad_predicha"] - real) / real * 100,
