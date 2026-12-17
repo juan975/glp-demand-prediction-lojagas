@@ -77,8 +77,7 @@ En el `.env`, para desarrollo:
 |---|---|---|
 | `LOJAGAS_DATA_ROOT` | `/home/<tu_usuario>/lojagas_datos` | El ejemplo trae la ruta del servidor. |
 | `AIRFLOW_UID` | el resultado de `id -u` (casi siempre 1000) | Con 50000, los archivos que escribe Airflow te quedan sin permisos. |
-| `LOJAGAS_LAN_IP` | `127.0.0.1` | El ejemplo trae la IP del servidor. |
-| `COMPOSE_FILE` | `docker-compose.yml:compose.dev.yml` | Publica MLflow y Airflow para abrirlos en el navegador. Solo en desarrollo. |
+| `COMPOSE_FILE` | `docker-compose.yml:compose.dev.yml` | Publica MLflow, Airflow y el tablero en `127.0.0.1` para abrirlos en el navegador. Solo en desarrollo. |
 | `LOJAGAS_IMAGE_TAG` | `dev` | Es la etiqueta que construye `docker compose build`. |
 | `LOJAGAS_UID` | el resultado de `id -u` (casi siempre 1000) | Usuario de las imágenes de trabajo, la interfaz y MLflow: tiene que ser el dueño de `LOJAGAS_DATA_ROOT`. Si se omite, vale 1000. |
 

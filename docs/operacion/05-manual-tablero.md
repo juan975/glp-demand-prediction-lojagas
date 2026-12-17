@@ -1,16 +1,22 @@
 # Manual del tablero
 
-Para el área de planificación de Lojagas.
+Para quienes consultan el pronóstico: hoy, el equipo del proyecto y el área de TI de Lojagas (modo de acompañamiento, ADR-0017).
 
 El tablero muestra cuántas toneladas de GLP se espera vender el mes próximo, por segmento, y qué tan acertados fueron los pronósticos anteriores. Se actualiza solo, el día 2 de cada mes por la mañana.
 
 ## Cómo entrar
 
-Desde un computador de la red de planificación, en el navegador:
+El tablero no está publicado en la red: se abre por un túnel SSH al servidor (ADR-0018). En una ventana de PowerShell (o una terminal), con la cuenta SSH del servidor:
 
-**`http://<IP del servidor>:8000`**
+```
+ssh -N -L 8000:172.31.0.12:8000 <usuario>@<IP del servidor>
+```
 
-No pide usuario ni contraseña: solo se puede abrir desde la red de planificación. Desde otra red, o desde fuera de Lojagas, no carga. Es a propósito.
+Mientras esa ventana esté abierta, en el navegador:
+
+**`http://localhost:8000`**
+
+Al cerrar la ventana, el tablero deja de abrir. Sin cuenta SSH en el servidor no se llega a él, desde ninguna red. Es a propósito.
 
 ## Qué muestra
 
