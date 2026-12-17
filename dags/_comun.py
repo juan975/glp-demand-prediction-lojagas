@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 
+import pendulum
 from airflow.providers.docker.operators.docker import DockerOperator
 from docker.types import Mount
 
@@ -15,6 +16,36 @@ DATA_ROOT = os.environ["LOJAGAS_DATA_ROOT"]  # ruta en el HOST, no en el contene
 IMAGE_TAG = os.environ.get("LOJAGAS_IMAGE_TAG", "dev")
 DOCKER_URL = os.environ.get("LOJAGAS_DOCKER_URL", "tcp://docker-proxy:2375")
 NETWORK = os.environ.get("LOJAGAS_NETWORK", "lojagas_net")
+
+
+def _dia(variable: str, defecto: int) -> int:
+    """Un día del mes tomado del .env. Del 1 al 28, que existen en todos los meses: con un 30,
+    la corrida de febrero no ocurriría. Un valor inválido detiene la carga del DAG con este
+    mensaje (Airflow lo muestra arriba de la lista de DAGs) en vez de correr en otra fecha."""
+    valor = os.environ.get(variable, str(defecto)).strip()
+    if not valor.isdigit() or not 1 <= int(valor) <= 28:
+        raise ValueError(f"{variable}={valor!r} en el .env: tiene que ser un día del 1 al 28")
+    return int(valor)
+
+
+def _meses(variable: str, defecto: str) -> str:
+    """Meses del año (1 a 12, separados por comas) tomados del .env, como los pide un cron."""
+    valor = os.environ.get(variable, defecto).strip()
+    meses = [m.strip() for m in valor.split(",") if m.strip()]
+    if not meses or not all(m.isdigit() and 1 <= int(m) <= 12 for m in meses):
+        raise ValueError(f"{variable}={valor!r} en el .env: meses del 1 al 12 separados por comas")
+    return ",".join(str(m) for m in sorted({int(m) for m in meses}))
+
+
+# Calendario de los DAGs. Se cambia en el .env sin tocar código (docs/operacion/03-operacion.md).
+DIA_PREDICCION = _dia("LOJAGAS_DIA_PREDICCION", 2)
+DIA_REENTRENAMIENTO = _dia("LOJAGAS_DIA_REENTRENAMIENTO", 5)
+MESES_REENTRENAMIENTO = _meses("LOJAGAS_MESES_REENTRENAMIENTO", "1,7")
+
+# Desde cuándo existen los DAGs, no cuándo corren (eso lo dicen los schedule). Va en el pasado
+# para que lanzarlos a mano funcione cualquier día: con una fecha futura, Airflow marca la
+# corrida en verde sin ejecutar nada. Con catchup=False no se recuperan corridas pasadas.
+INICIO = pendulum.datetime(2026, 11, 1, tz="America/Guayaquil")
 
 
 def montaje(ruta: str, *, solo_lectura: bool) -> Mount:
@@ -48,6 +79,8 @@ ENV_COMUN = {
     "LOJAGAS_REPORTES": "/data/reportes",
     "MLFLOW_TRACKING_URI": "http://mlflow:5000",
     "LOJAGAS_IMAGE_TAG": IMAGE_TAG,
+    # El mismo día del schedule: ingeniería de características y reentrenamiento lo usan
+    "LOJAGAS_DIA_PREDICCION": str(DIA_PREDICCION),
 }
 
 # Día en que corre el DAG; el CLI deduce el mes cerrado (lojagas.comun.periodos).
