@@ -56,6 +56,7 @@ def _publicar(raiz, reportes):
             "periodo": [date(2026, 12, 1), date(2026, 12, 1), date(2027, 1, 1), date(2027, 1, 1)],
             "segmento": ["domestico", "industrial", "domestico", "industrial"],
             "cantidad_predicha": [3500.0, 60.0, 3400.0, 58.0],
+            "cantidad_metodo_actual": [3380.0, 63.0, 3300.0, 57.0],
             "cantidad_observada": [3470.0, 61.0, None, None],
             "metodo": ["elastic_net_relativo", "estacional_dias"] * 2,
             "version_modelo": "2",
@@ -85,8 +86,22 @@ def _publicar(raiz, reportes):
             "efecto_medio_t": [1.0, 0.0],
         }
     )
+    seguimiento = pd.DataFrame(
+        {
+            "segmento": ["domestico", "industrial", "total"],
+            "meses": 1,
+            "desde": "2026-12",
+            "hasta": "2026-12",
+            "wape_sistema": [0.86, 1.64, 0.88],
+            "wape_metodo_actual": [2.59, 3.28, 2.62],
+            "sesgo_sistema_pct": [0.86, -1.64, 0.82],
+            "peor_mes_pct": [0.86, 1.64, 0.88],
+            "cumple_criterios": False,
+        }
+    )
     for nombre, tabla in (
         ("demanda_mensual", demanda),
+        ("seguimiento", seguimiento),
         ("metricas_modelo_vigente", metricas),
         ("importancia_variables", importancia),
     ):
@@ -122,6 +137,9 @@ def test_tablero_muestra_el_ultimo_mes_el_total_y_el_modelo(con_datos):
     assert "ventas de hace 2 meses" not in html  # peso 0: no se muestra
     assert "3.470,0" in html  # lo vendido en diciembre
     assert "estacional ajustado por días de venta" in html
+    assert "3.357,0" in html  # método actual del total de enero: 3300 + 57
+    assert "Seguimiento frente al método actual" in html
+    assert "1 de al menos 6 meses comparados" in html
 
 
 def test_tablero_sin_publicaciones_avisa_en_vez_de_fallar(sin_datos):
@@ -129,6 +147,7 @@ def test_tablero_sin_publicaciones_avisa_en_vez_de_fallar(sin_datos):
     assert r.status_code == 200
     assert "Todavía no hay predicciones publicadas" in r.text
     assert "No hay métricas del modelo vigente" in r.text
+    assert "Todavía no cerró ningún mes pronosticado" in r.text
 
 
 def test_reportes_lista_solo_excel_y_pdf_y_los_descarga(con_datos):
@@ -152,6 +171,23 @@ def test_nombres_de_tablas_iguales_a_los_de_la_publicacion():
     assert interfaz.TABLA_PREDICCIONES == publicacion.TABLA_DEMANDA
     assert interfaz.TABLA_METRICAS == publicacion.TABLA_METRICAS
     assert interfaz.TABLA_IMPORTANCIA == publicacion.TABLA_IMPORTANCIA
+    assert interfaz.TABLA_SEGUIMIENTO == publicacion.TABLA_SEGUIMIENTO
+    assert interfaz.MESES_MINIMOS == publicacion.MESES_MINIMOS
     from lojagas.ml.generar_reportes import NOMBRES_METODO
 
     assert interfaz.NOMBRES_METODO == NOMBRES_METODO
+
+
+def test_tablero_tolera_tablas_publicadas_por_la_version_anterior(con_datos, tmp_path):
+    """Al actualizar el sistema, las tablas de la zona Predicciones siguen siendo las de la
+    versión anterior hasta la próxima predicción: el tablero no puede caerse por eso."""
+    from lojagas.comun import lakehouse
+
+    raiz = tmp_path / "lakehouse"
+    vieja = lakehouse.leer(raiz, "predicciones", "demanda_mensual").drop(
+        columns="cantidad_metodo_actual"
+    )
+    lakehouse.escribir(vieja, raiz, "predicciones", "demanda_mensual", modo="overwrite")
+    r = cliente.get("/")
+    assert r.status_code == 200
+    assert "Pronóstico de 01/2027" in r.text

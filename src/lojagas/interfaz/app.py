@@ -38,6 +38,8 @@ from lojagas.comun.config import Config, cargar
 TABLA_PREDICCIONES = "demanda_mensual"
 TABLA_METRICAS = "metricas_modelo_vigente"
 TABLA_IMPORTANCIA = "importancia_variables"
+TABLA_SEGUIMIENTO = "seguimiento"
+MESES_MINIMOS = 6  # criterio del modo de acompañamiento (ADR-0017), como en publicacion.py
 EXTENSIONES_REPORTE = {".xlsx", ".pdf"}
 TOTAL = "total"
 # Los mismos nombres que usa el PDF (`ml/generar_reportes.py`)
@@ -81,10 +83,15 @@ def leer_predicciones(cfg: Config) -> pd.DataFrame | None:
     if df is None:
         return None
     df = df.assign(periodo=pd.to_datetime(df["periodo"]))
-    error = (df["cantidad_predicha"] - df["cantidad_observada"]) / df["cantidad_observada"]
-    return df.assign(error_pct=error * 100).sort_values(
-        ["periodo", "segmento"], ascending=[False, True], ignore_index=True
-    )
+    if "cantidad_metodo_actual" not in df.columns:
+        # Publicada por una versión anterior al modo de acompañamiento (ADR-0017): hasta la
+        # próxima predicción, el tablero la muestra vacía en vez de caerse
+        df = df.assign(cantidad_metodo_actual=float("nan"))
+    real = df["cantidad_observada"]
+    return df.assign(
+        error_pct=(df["cantidad_predicha"] - real) / real * 100,
+        error_metodo_actual_pct=(df["cantidad_metodo_actual"] - real) / real * 100,
+    ).sort_values(["periodo", "segmento"], ascending=[False, True], ignore_index=True)
 
 
 def proximo_mes(predicciones: pd.DataFrame | None, metricas: dict | None) -> list[dict]:
@@ -97,11 +104,19 @@ def proximo_mes(predicciones: pd.DataFrame | None, metricas: dict | None) -> lis
         {
             "segmento": f.segmento,
             "cantidad": f.cantidad_predicha,
+            "metodo_actual": f.cantidad_metodo_actual,
             "metodo": NOMBRES_METODO.get(f.metodo, f.metodo),
         }
         for f in ultimo.itertuples()
     ]
-    filas.append({"segmento": TOTAL, "cantidad": ultimo["cantidad_predicha"].sum(), "metodo": ""})
+    filas.append(
+        {
+            "segmento": TOTAL,
+            "cantidad": ultimo["cantidad_predicha"].sum(),
+            "metodo_actual": ultimo["cantidad_metodo_actual"].sum(),
+            "metodo": "",
+        }
+    )
     wape = {m["segmento"]: m["wape"] for m in (metricas or {}).get("segmentos", [])}
     for fila in filas:
         error = wape.get(fila["segmento"])
@@ -112,6 +127,13 @@ def proximo_mes(predicciones: pd.DataFrame | None, metricas: dict | None) -> lis
                 fila["cantidad"] * (1 + error / 100),
             )
     return filas
+
+
+def leer_seguimiento(cfg: Config) -> list[dict]:
+    """El sistema frente al método actual en los meses cerrados que pronosticó, por segmento
+    y el total al final (modo de acompañamiento, ADR-0017). Vacío hasta que cierre el primero."""
+    df = _leer(cfg, TABLA_SEGUIMIENTO)
+    return [] if df is None else df.to_dict("records")
 
 
 def leer_metricas(cfg: Config) -> dict | None:
@@ -186,6 +208,7 @@ def salud() -> JSONResponse:
 def tablero(request: Request) -> HTMLResponse:
     cfg = cargar()
     predicciones, metricas = leer_predicciones(cfg), leer_metricas(cfg)
+    seguimiento = leer_seguimiento(cfg)
     return plantillas.TemplateResponse(
         request=request,
         name="tablero.html",
@@ -193,6 +216,9 @@ def tablero(request: Request) -> HTMLResponse:
             "predicciones": predicciones,
             "metricas": metricas,
             "proximo": proximo_mes(predicciones, metricas),
+            "seguimiento": seguimiento,
+            "seguimiento_total": next((f for f in seguimiento if f["segmento"] == TOTAL), None),
+            "meses_minimos": MESES_MINIMOS,
         },
     )
 

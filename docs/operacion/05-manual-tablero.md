@@ -23,7 +23,19 @@ El mes pronosticado, con una fila por segmento (doméstico, industrial y agroind
 - **Rango esperado:** las toneladas más y menos ese error. Si el total pronosticado es 3.500 t con ± 1,8 %, lo esperable está entre 3.437 y 3.563 t. No es una garantía: algunos meses el error es mayor.
 - **Método:** con qué se pronosticó cada segmento. El doméstico usa un modelo que aprende de la historia. El industrial y el agroindustrial usan las ventas del mismo mes del año anterior, ajustadas por los días de venta del mes: con su historia, ningún modelo lo hizo mejor.
 
+- **Método actual:** lo que se vendió el mismo mes del año anterior, que es como Lojagas estima hoy. Aparece al lado para comparar.
+
 **Cuándo se pronostica qué.** El 2 de cada mes el sistema ya tiene cerrado el mes anterior y pronostica el mes siguiente al actual. El 2 de marzo, con las ventas hasta febrero, pronostica abril. Así queda un mes completo para planificar el pedido.
+
+### Seguimiento frente al método actual
+
+Mientras el sistema está en modo de acompañamiento (ADR-0017), Lojagas sigue pidiendo con su método y el tablero compara los dos en cada mes que ya cerró:
+
+- **Error del sistema** y **error del método actual:** cuánto se equivocó cada uno, en promedio, en esos meses. El que tiene el número más bajo acertó más.
+- **Sesgo del sistema:** si tiende a pronosticar de más (positivo) o de menos (negativo).
+- **Peor mes:** el error más grande del sistema en un solo mes.
+
+Debajo, el tablero dice si el sistema ya cumple los criterios para empezar a usarlo: al menos 6 meses comparados, menos error que el método actual en el total, un sesgo de ± 2 % como máximo y ningún mes con más de 5 % de error. La decisión de empezar a usarlo es de Lojagas.
 
 ### Modelo vigente
 
@@ -35,7 +47,7 @@ Qué tan bien funciona el sistema, medido al entrenarlo con más de un año de m
 
 ### Predicho frente a vendido
 
-Cada mes pronosticado junto a lo que realmente se vendió. Mientras el mes no termina, lo vendido aparece vacío. Sirve para ver, mes a mes, si el sistema sigue acertando.
+Cada mes pronosticado por el sistema y por el método actual, junto a lo que realmente se vendió y el error de cada uno. Mientras el mes no termina, lo vendido aparece vacío. Sirve para ver, mes a mes, si el sistema sigue acertando.
 
 ## Reportes
 

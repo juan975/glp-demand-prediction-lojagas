@@ -5,7 +5,7 @@
     <p class="aviso">Todavía no hay predicciones publicadas.</p>
   {% else %}
     <table>
-      <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th>Método</th></tr></thead>
+      <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th class="num">Método actual (t)</th><th>Método</th></tr></thead>
       <tbody>
       {% for f in proximo %}
         <tr{% if f.segmento == "total" %} class="total"{% endif %}>
@@ -13,12 +13,38 @@
           <td class="num">{{ f.cantidad | numero }}</td>
           <td class="num">{% if f.error_pct is not none %}± {{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
           <td class="num">{% if f.rango %}{{ f.rango[0] | numero(0) }} a {{ f.rango[1] | numero(0) }}{% else %}—{% endif %}</td>
+          <td class="num">{{ f.metodo_actual | numero }}</td>
           <td>{{ f.metodo }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
-    <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza.</p>
+    <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza. Método actual: lo vendido el mismo mes del año anterior.</p>
+  {% endif %}
+
+  <h2>Seguimiento frente al método actual</h2>
+  {% if not seguimiento %}
+    <p class="aviso">Todavía no cerró ningún mes pronosticado por el sistema. La comparación empieza cuando cierre el primero.</p>
+  {% else %}
+    <table>
+      <thead><tr><th>Segmento</th><th class="num">Meses</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th><th class="num">Sesgo del sistema</th><th class="num">Peor mes</th></tr></thead>
+      <tbody>
+      {% for s in seguimiento %}
+        <tr{% if s.segmento == "total" %} class="total"{% endif %}>
+          <td>{{ s.segmento }}</td>
+          <td class="num">{{ s.meses }}</td>
+          <td class="num">{{ s.wape_sistema | numero(2) }} %</td>
+          <td class="num">{{ s.wape_metodo_actual | numero(2) }} %</td>
+          <td class="num">{{ s.sesgo_sistema_pct | numero }} %</td>
+          <td class="num">{{ s.peor_mes_pct | numero }} %</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if seguimiento_total %}
+      <p>{% if seguimiento_total.cumple_criterios %}<strong>El sistema cumple los criterios para empezar a usarlo</strong> en el total ({{ seguimiento_total.desde }} a {{ seguimiento_total.hasta }}).{% else %}Todavía no cumple los criterios para empezar a usarlo: {{ seguimiento_total.meses }} de al menos {{ meses_minimos }} meses comparados.{% endif %}</p>
+    {% endif %}
+    <p class="nota">Meses cerrados que el sistema pronosticó, desde que se despliega. Sesgo: positivo si pronosticó de más. Criterios (ADR-0017): al menos {{ meses_minimos }} meses, menos error que el método actual en el total, sesgo de ± 2 % como máximo y ningún mes con más de 5 % de error.</p>
   {% endif %}
 
   <h2>Modelo vigente</h2>
@@ -56,15 +82,17 @@
   {% if predicciones is not none and not predicciones.empty %}
     <h2>Predicho frente a vendido</h2>
     <table>
-      <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Predicho (t)</th><th class="num">Vendido (t)</th><th class="num">Error</th></tr></thead>
+      <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Sistema (t)</th><th class="num">Método actual (t)</th><th class="num">Vendido (t)</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th></tr></thead>
       <tbody>
       {% for f in predicciones.itertuples() %}
         <tr>
           <td>{{ f.periodo.strftime("%m/%Y") }}</td>
           <td>{{ f.segmento }}</td>
           <td class="num">{{ f.cantidad_predicha | numero }}</td>
+          <td class="num">{{ f.cantidad_metodo_actual | numero }}</td>
           <td class="num">{{ f.cantidad_observada | numero }}</td>
           <td class="num">{% if f.error_pct == f.error_pct %}{{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
+          <td class="num">{% if f.error_metodo_actual_pct == f.error_metodo_actual_pct %}{{ f.error_metodo_actual_pct | numero }} %{% else %}—{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

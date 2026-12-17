@@ -17,6 +17,7 @@ Formato: contexto → decisión → alternativas → consecuencias. Un ADR **no 
 | [0014](0014-calendario-horizonte.md) | Calendario de ejecución y horizonte de predicción | **Propuesto**: falta la fecha límite de pedido de Lojagas |
 | [0015](0015-segmentacion-red.md) | Segmentación de red de la plataforma | Aceptado |
 | [0016](0016-publicacion-desde-prediccion.md) | Publicación de resultados desde la predicción (`publicacion.py`) | Aceptado |
+| [0017](0017-modo-acompanamiento.md) | Modo de acompañamiento antes de usar el sistema para el pedido | **Propuesto**: faltan los criterios confirmados por Lojagas |
 
 ## Pendientes (ya comprometidos en la tesis)
 
