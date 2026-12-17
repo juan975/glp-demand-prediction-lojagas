@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import date
 
 import pandas as pd
 
 from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
+from lojagas.comun.periodos import ultimo_mes_procesado
 from lojagas.comun.trazabilidad import etiquetas_corrida
 from lojagas.ml import metricas
 from lojagas.ml.modelos.catalogo import crear
@@ -135,7 +137,21 @@ def resumir(pred: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({s: metricas.calcular(g["y"], g["pred"]) for s, g in partes.items()}).T
 
 
-def ejecutar(cfg: Config) -> str:
+def verificar_datos_al_dia(datos: pd.DataFrame, fecha: date, dia_prediccion: int) -> None:
+    """Detiene el reentrenamiento si Feature no llega al último mes que ya debió procesarse:
+    entrenar con datos viejos daría un modelo que parece nuevo y no lo es. Que llegue más
+    lejos no es un problema (por ejemplo, si la predicción del mes se lanzó a mano antes)."""
+    esperado = pd.Timestamp(ultimo_mes_procesado(fecha, dia_prediccion))
+    hasta = datos["mes"].max()
+    if hasta < esperado:
+        raise ValueError(
+            f"Feature llega hasta {hasta:%Y-%m}, pero el {fecha:%d/%m/%Y} ya debería llegar a "
+            f"{esperado:%Y-%m}. Corre primero prediccion_mensual de este mes (o revisa por qué "
+            "falló) y vuelve a lanzar el reentrenamiento."
+        )
+
+
+def ejecutar(cfg: Config, fecha: date | None = None) -> str:
     """Walk-forward de los candidatos y modelo final, en una corrida de MLflow.
 
     Devuelve el run_id. Las métricas quedan como `<candidato>.<segmento>.<métrica>` (p. ej.,
@@ -149,6 +165,8 @@ def ejecutar(cfg: Config) -> str:
     features = lakehouse.leer(cfg.lakehouse, "feature", TABLA_FEATURES)
     version = lakehouse.version_actual(cfg.lakehouse, "feature", TABLA_FEATURES)
     datos = tabla_entrenamiento(features)
+    fecha = fecha or date.today()
+    verificar_datos_al_dia(datos, fecha, cfg.dia_ejecucion)
 
     mlflow.set_tracking_uri(cfg.mlflow_uri)
     mlflow.set_experiment(cfg.experimento_mlflow)
@@ -170,6 +188,7 @@ def ejecutar(cfg: Config) -> str:
         )
         mlflow.log_params(
             {
+                "fecha_ejecucion": fecha.isoformat(),
                 "metodos": json.dumps(CONGELADA, sort_keys=True),
                 "variables_elastic_net": ",".join(VARIABLES_A),
                 "horizonte_meses": cfg.horizonte_meses,

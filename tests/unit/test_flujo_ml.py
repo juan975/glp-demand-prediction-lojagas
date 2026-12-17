@@ -4,6 +4,7 @@ El flujo completo usa un MLflow local (SQLite en una carpeta temporal), sin serv
 """
 
 from dataclasses import replace
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -19,6 +20,7 @@ from lojagas.ml.pipeline_entrenamiento import (
     TOTAL,
     resumir,
     tabla_entrenamiento,
+    verificar_datos_al_dia,
     walk_forward,
 )
 from lojagas.procesamiento.dias_venta import dias_venta
@@ -183,7 +185,8 @@ def test_flujo_completo_con_mlflow_local(tmp_path, features):
         cfg.experimento_mlflow, artifact_location=(tmp_path / "artefactos").as_uri()
     )
 
-    run_id = pipeline_entrenamiento.ejecutar(cfg)
+    # El 5 de octubre de 2026 la corrida del día 2 ya procesó septiembre, el último mes de los datos
+    run_id = pipeline_entrenamiento.ejecutar(cfg, date(2026, 10, 5))
     resultado = evaluacion.ejecutar(cfg)
     assert resultado["registrado"] and resultado["run_id"] == run_id
 
@@ -232,3 +235,20 @@ def test_predecir_falla_si_feature_no_llega_al_mes_de_la_corrida(features):
     X = filas_a_predecir(features, ULTIMO_CERRADO, horizonte=2)
     assert set(X["segmento"]) == set(BASES)
     assert {f"{m:%Y-%m}" for m in pd.to_datetime(X["mes"])} == {"2026-11"}
+
+
+@pytest.mark.parametrize(
+    ("fecha", "detiene"),
+    [
+        (date(2026, 10, 5), False),  # la corrida del 2 de octubre ya procesó septiembre
+        (date(2026, 10, 1), False),  # antes del día 2 basta con agosto; septiembre sobra
+        (date(2026, 11, 5), True),  # falta octubre: la corrida del 2 de noviembre no llegó
+    ],
+)
+def test_reentrenar_exige_datos_hasta_el_ultimo_mes_procesado(features, fecha, detiene):
+    datos = tabla_entrenamiento(features)  # llega hasta septiembre de 2026
+    if detiene:
+        with pytest.raises(ValueError, match="Feature llega hasta 2026-09"):
+            verificar_datos_al_dia(datos, fecha, dia_prediccion=2)
+    else:
+        verificar_datos_al_dia(datos, fecha, dia_prediccion=2)

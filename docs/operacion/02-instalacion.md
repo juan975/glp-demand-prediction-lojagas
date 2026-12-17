@@ -51,6 +51,7 @@ Valores de producción (los que no están aquí se dejan como vienen):
 | `CDSAPI_URL`, `CDSAPI_KEY` | los de la cuenta de Copernicus |
 | `AIRFLOW_ADMIN_USER`, `AIRFLOW_ADMIN_PASSWORD` | usuario y contraseña de la consola de Airflow |
 | `POSTGRES_PASSWORD`, `AIRFLOW_DB_PASSWORD`, `MLFLOW_DB_PASSWORD` | contraseñas largas y distintas |
+| `LOJAGAS_DIA_PREDICCION`, `LOJAGAS_DIA_REENTRENAMIENTO`, `LOJAGAS_MESES_REENTRENAMIENTO` | opcionales: el calendario de los DAGs (2, 5 y `1,7` si no se ponen; [03-operacion.md](03-operacion.md#cambiar-las-fechas)) |
 
 **No se define `COMPOSE_FILE`.** `compose.dev.yml` es solo para desarrollo: publica Airflow y MLflow, y en el servidor no deben estar publicados.
 

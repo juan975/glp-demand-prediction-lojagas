@@ -22,3 +22,14 @@ def validar_periodo(texto: str) -> date:
     if periodo.day != 1:
         raise ValueError(f"El período debe ser el día 1 de un mes: {texto}")
     return periodo
+
+
+def ultimo_mes_procesado(fecha: date, dia_prediccion: int) -> date:
+    """Último mes que la corrida mensual ya debió procesar en `fecha`.
+
+    Si la corrida de este mes ya pasó (el día `dia_prediccion` o después), es el mes anterior;
+    si todavía no, el de antes. Con la corrida el día 2: el 5 de enero, diciembre; el 1 de
+    enero, noviembre.
+    """
+    cerrado = ultimo_mes_cerrado(fecha)
+    return cerrado if fecha.day >= dia_prediccion else ultimo_mes_cerrado(cerrado)
