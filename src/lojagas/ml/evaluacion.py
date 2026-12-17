@@ -1,10 +1,12 @@
-"""evaluacion.py — Selección del candidato y explicabilidad.
+"""evaluacion.py — Selección, promoción y explicabilidad.
 
 Toma la última corrida de `pipeline_entrenamiento`, exige que la configuración congelada
 supere al estacional ingenuo en el WAPE del total y, si lo supera, registra su modelo en el
-Model Registry con alias "candidato". La promoción a "produccion" es manual, con la
-lista de verificación del ADR-0007. La importancia de las variables (SHAP) se calcula
-sobre los últimos 12 meses cerrados y queda en la misma corrida, para los reportes.
+Model Registry con alias "candidato". Después aplica las verificaciones del ADR-0007: si las
+pasa todas, la promueve sola a "produccion"; si alguna falla, la deja como candidato y la
+tarea termina en rojo con el motivo, que es la alarma para que alguien la revise. La
+importancia de las variables (SHAP) se calcula sobre los últimos 12 meses cerrados y queda
+en la misma corrida, para los reportes.
 """
 
 from __future__ import annotations
@@ -24,6 +26,9 @@ from lojagas.ml.pipeline_entrenamiento import (
 
 ARCHIVO_IMPORTANCIA = "importancia.json"
 MESES_IMPORTANCIA = 12
+# ADR-0007: el WAPE del total de la versión nueva no puede superar al de la versión en
+# producción en más de esta fracción. Alarma contra un reentrenamiento roto, no criterio de mejora.
+TOLERANCIA_EMPEORAR = 0.25
 _ESTACIONALIDAD = "estacionalidad (mes del año)"
 NOMBRES_VARIABLE = {
     "lag_2_rel": "ventas de hace 2 meses",
@@ -129,6 +134,53 @@ def registrar_candidato(cfg: Config, model_uri: str, run_id: str) -> str:
     return version.version
 
 
+def verificar_promocion(
+    metricas_corrida: dict[str, float],
+    params: dict[str, str],
+    tags: dict[str, str],
+    datos_hasta: pd.Timestamp,
+    wape_produccion: float | None,
+) -> list[str]:
+    """Las verificaciones del ADR-0007 sobre una corrida que ya superó al estacional ingenuo
+    en el total. Devuelve lo que impide promoverla sola; vacío, se promueve."""
+    problemas = []
+    if params.get("datos_hasta") != f"{datos_hasta:%Y-%m}":
+        problemas.append(
+            f"se entrenó con datos hasta {params.get('datos_hasta')}, pero Feature llega a "
+            f"{datos_hasta:%Y-%m}"
+        )
+    if tags.get("imagen_tag", "").endswith("-dirty"):
+        problemas.append(f"la imagen tiene cambios sin commit ({tags['imagen_tag']})")
+    aprendido = metricas_corrida.get(f"{PRINCIPAL}.domestico.wape", float("inf"))
+    referencia = metricas_corrida.get("estacional_ingenuo.domestico.wape", float("-inf"))
+    if not aprendido < referencia:
+        problemas.append(
+            f"en el doméstico no supera al estacional ingenuo ({aprendido:.2f} % frente a "
+            f"{referencia:.2f} %)"
+        )
+    total = metricas_corrida.get(f"{PRINCIPAL}.total.wape", float("inf"))
+    if wape_produccion is not None and total > wape_produccion * (1 + TOLERANCIA_EMPEORAR):
+        problemas.append(
+            f"el WAPE del total empeora más de {TOLERANCIA_EMPEORAR:.0%} frente a la versión en "
+            f"producción ({total:.2f} % frente a {wape_produccion:.2f} %)"
+        )
+    return problemas
+
+
+def wape_en_produccion(cfg: Config) -> float | None:
+    """El WAPE del total de la versión en producción, medido al entrenarla. None si todavía
+    no hay ninguna (primer despliegue)."""
+    from mlflow import MlflowClient
+    from mlflow.exceptions import MlflowException
+
+    cliente = MlflowClient(cfg.mlflow_uri)
+    try:
+        vigente = cliente.get_model_version_by_alias(cfg.modelo_registrado, cfg.alias_produccion)
+    except MlflowException:
+        return None
+    return cliente.get_run(vigente.run_id).data.metrics.get(f"{PRINCIPAL}.total.wape")
+
+
 def ejecutar(cfg: Config) -> dict:
     import mlflow
     from mlflow import MlflowClient
@@ -153,5 +205,23 @@ def ejecutar(cfg: Config) -> dict:
     tabla = importancia(valores_shap(modelo, recientes[["mes", *COLUMNAS]]))
     mlflow.log_table(tabla, ARCHIVO_IMPORTANCIA, run_id=run_id)
 
+    wape_vigente = wape_en_produccion(cfg)  # antes de registrar: la vigente, no la nueva
     version = registrar_candidato(cfg, model_uri, run_id)
-    return {"run_id": run_id, "registrado": True, "version": version}
+    problemas = verificar_promocion(
+        corrida.data.metrics,
+        corrida.data.params,
+        corrida.data.tags,
+        datos["mes"].max(),
+        wape_vigente,
+    )
+    if problemas:
+        cliente.set_tag(run_id, "promocion", "pendiente: " + "; ".join(problemas))
+        raise RuntimeError(
+            f"La versión {version} quedó como candidato y no se promovió (ADR-0007): "
+            + "; ".join(problemas)
+            + ". El modelo en producción no cambia. Revisar la corrida en MLflow y, si "
+            "corresponde, mover el alias produccion a mano."
+        )
+    cliente.set_registered_model_alias(cfg.modelo_registrado, cfg.alias_produccion, version)
+    cliente.set_tag(run_id, "promocion", "automatica")
+    return {"run_id": run_id, "registrado": True, "version": version, "promovido": True}

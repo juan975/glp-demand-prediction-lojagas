@@ -1,18 +1,24 @@
-# Responsable principal por contenedor del diagrama de despliegue. La otra persona revisa.
+# Responsable principal por contenedor del diagrama de despliegue (primero en cada línea).
 # Plataforma + Procesamiento + Interfaz → juan975 | Ingesta + ML → daravan1
+# La otra persona revisa: por eso cada regla lista a los dos. En GitHub gana la ÚLTIMA regla
+# que coincide; con un solo dueño, al autor no se le puede pedir revisión y el PR queda sin
+# revisor asignado (pasó con #141).
 
-/docker/                          @juan975
-/docker-compose.yml               @juan975
-/dags/                            @juan975
-/src/lojagas/comun/               @juan975
-/src/lojagas/procesamiento/       @juan975
+# Todo lo que no tiene regla propia (.env.example, scripts/, tests/, README, Makefile…)
+*                                 @juan975 @daravan1
 
-/src/lojagas/ingesta/             @daravan1
-/src/lojagas/ml/                  @daravan1
-/notebooks/                       @daravan1
+/docker/                          @juan975 @daravan1
+/docker-compose.yml               @juan975 @daravan1
+/dags/                            @juan975 @daravan1
+/src/lojagas/comun/               @juan975 @daravan1
+/src/lojagas/procesamiento/       @juan975 @daravan1
+
+/src/lojagas/ingesta/             @daravan1 @juan975
+/src/lojagas/ml/                  @daravan1 @juan975
+/notebooks/                       @daravan1 @juan975
 
 # Tablero de consulta (ADR-0011): responsable Juan desde el 16 nov 2026.
-/src/lojagas/interfaz/            @juan975
+/src/lojagas/interfaz/            @juan975 @daravan1
 
 # Cambian dependencias, CI, el target o la arquitectura: revisan ambos
 /pyproject.toml                   @juan975 @daravan1

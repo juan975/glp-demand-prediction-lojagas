@@ -10,7 +10,7 @@ Formato: contexto → decisión → alternativas → consecuencias. Un ADR **no 
 | [0004](0004-mlflow-proxy-artefactos.md) | MLflow como proxy de artefactos | Aceptado (la tercera consecuencia la reemplaza el 0015) |
 | [0005](0005-ingesta-odoo-api.md) | Ingesta de Odoo por API | Aceptado |
 | [0006](0006-delta-lake-sin-dvc.md) | Versionado de datos con Delta Lake, sin DVC | Aceptado |
-| [0007](0007-promocion-modelos.md) | Promoción de modelos manual, con lista de verificación | **Propuesto**: falta confirmar quién promueve tras la entrega |
+| [0007](0007-promocion-modelos.md) | Promoción automática de modelos, con verificaciones; manual solo cuando fallan | **Propuesto**: falta confirmarlo con Lojagas |
 | [0011](0011-interfaz-contenedor-unico.md) | Interfaz de consulta en un único contenedor, desacoplada por archivos | Aceptado (quién escribe las métricas lo reemplaza el 0016) |
 | [0012](0012-acceso-sin-autenticacion-segmentacion.md) | Acceso sin autenticación por segmentación de red, y retiro del SMB | Aceptado |
 | [0013](0013-vistas-documentadas-con-diagrama.md) | Vistas de arquitectura que se documentan con diagrama | Aceptado |

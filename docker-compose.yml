@@ -25,6 +25,10 @@ x-airflow-common: &airflow-common
     LOJAGAS_IMAGE_TAG: ${LOJAGAS_IMAGE_TAG}
     LOJAGAS_DOCKER_URL: tcp://docker-proxy:2375
     LOJAGAS_NETWORK: lojagas_net
+    # Calendario de los DAGs (docs/operacion/03-operacion.md). Sin valor en el .env, el actual
+    LOJAGAS_DIA_PREDICCION: ${LOJAGAS_DIA_PREDICCION:-2}
+    LOJAGAS_DIA_REENTRENAMIENTO: ${LOJAGAS_DIA_REENTRENAMIENTO:-5}
+    LOJAGAS_MESES_REENTRENAMIENTO: ${LOJAGAS_MESES_REENTRENAMIENTO:-1,7}
   volumes:
     - ./dags:/opt/airflow/dags:ro
     - airflow_logs:/opt/airflow/logs

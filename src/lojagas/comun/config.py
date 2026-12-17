@@ -30,9 +30,12 @@ class Config:
     # El DAG corre el día 2 del mes M con datos cerrados hasta M−1 y predice M+1
     # (p. ej., el 2 de noviembre predice diciembre). Provisional hasta cerrar el ADR-0014.
     horizonte_meses: int = 2
-    # Día del mes en que corre el DAG: decide qué fuentes externas ya están publicadas
-    # (rezago_minimo_externo). Debe coincidir con el schedule de dags/prediccion_mensual.py.
-    dia_ejecucion: int = 2
+    # Día del mes en que corre la predicción mensual (LOJAGAS_DIA_PREDICCION, el mismo que
+    # arma el schedule en dags/_comun.py). Decide qué fuentes externas ya están publicadas
+    # (rezago_minimo_externo) y hasta qué mes tiene que llegar Feature al reentrenar.
+    dia_ejecucion: int = field(
+        default_factory=lambda: int(os.environ.get("LOJAGAS_DIA_PREDICCION", "2"))
+    )
     # Walk-forward: meses mínimos de entrenamiento del primer fold (notebooks 06, 17 y 19).
     # Con ventana expansiva no cambia los modelos, solo desde qué mes se evalúa.
     meses_minimos_entrenamiento: int = 12

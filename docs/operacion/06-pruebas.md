@@ -144,7 +144,7 @@ En Airflow, la corrida de `prediccion_mensual` muestra `curacion` e `ingenieria_
 
 **F6. El reentrenamiento reproduce el resultado esperado**
 Lanzar `reentrenamiento` y, en MLflow, abrir su corrida.
-Esperado: `congelada.total.wape` menor que `estacional_ingenuo.total.wape`; etiqueta `supera_estacional_ingenuo = True`; la versión nueva con alias `candidato`; etiquetas `git_sha`, `imagen_tag` y `delta_version.feature.demanda_mensual` presentes. Con datos hasta noviembre de 2026, el total da 2,00 % frente a 3,41 % (21 meses de prueba); con más meses cambia, y se anota.
+Esperado: `congelada.total.wape` menor que `estacional_ingenuo.total.wape`; etiqueta `supera_estacional_ingenuo = True`; la versión nueva con los alias `candidato` y `produccion` y la etiqueta `promocion = automatica`; etiquetas `git_sha`, `imagen_tag` y `delta_version.feature.demanda_mensual` presentes. Con datos hasta noviembre de 2026, el total da 2,00 % frente a 3,41 % (21 meses de prueba); con más meses cambia, y se anota.
 
 **F7. La predicción llega igual a todas partes**
 Después de promover el modelo y correr `predecir` y `generar_reportes`:
