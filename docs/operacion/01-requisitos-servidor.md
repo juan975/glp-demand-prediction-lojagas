@@ -33,16 +33,13 @@ Además, la salida necesaria para instalar paquetes de Ubuntu y de Docker y para
 
 | Puerto | Desde | Para qué |
 |---|---|---|
-| 22 (SSH) | Solo el equipo del administrador | Administración |
-| 8000 (HTTP) | Solo la subred del área de planificación | Tablero de consulta |
+| 22 (SSH) | Solo los equipos de quienes administran o consultan el sistema | Administración y túnel a Airflow, MLflow y el tablero |
 
-El router perimetral **no** reenvía ninguno de los dos desde internet.
-
-**Importante sobre el puerto 8000.** Docker publica sus puertos con sus propias reglas de iptables y **salta las reglas de `ufw`**. La restricción del puerto 8000 a la subred de planificación tiene que ir en la cadena `DOCKER-USER` (lo hace el administrador, [02-instalacion.md](02-instalacion.md), paso 7). Una regla de `ufw` sola no alcanza.
+Es la única entrada: el sistema no publica ningún otro puerto (ADR-0018). El router perimetral **no** reenvía el 22 desde internet.
 
 ## Lo que hay que confirmar con el administrador
 
-1. La IP fija de la VM y la subred del área de planificación.
-2. Que la subred `172.30.0.0/24` no se usa en la red de Lojagas. El sistema la usa internamente; si choca, hay que cambiarla antes de instalar (ADR-0015).
+1. La IP fija de la VM y la red desde la que se administra.
+2. Que las subredes `172.30.0.0/24` y `172.31.0.0/24` no se usan en la red de Lojagas (ni en una VPN desde la que se entre por SSH). El sistema las usa internamente; si chocan, hay que cambiarlas antes de instalar (ADR-0015, ADR-0018).
 3. Quién guarda la sal de seudonimización y las contraseñas del sistema (un gestor de contraseñas de Lojagas).
 4. Dónde van los respaldos: otro disco u otro equipo, no el mismo disco de la VM ([04-respaldo.md](04-respaldo.md)).

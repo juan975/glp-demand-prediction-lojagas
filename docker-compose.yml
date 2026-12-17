@@ -184,11 +184,11 @@ services:
       # Raw, Curated y Feature contienen PII y este contenedor no las monta.
       - ${LOJAGAS_DATA_ROOT}/lakehouse/predicciones:/data/lakehouse/predicciones:ro
       - ${LOJAGAS_DATA_ROOT}/reportes:/data/reportes:ro
-    ports:
-      # Atado a la IP interna del servidor, nunca a 0.0.0.0 (ADR-0012).
-      # El cortafuegos restringe además el origen a la subred de planificación.
-      - "${LOJAGAS_LAN_IP:?definir LOJAGAS_LAN_IP en .env}:${LOJAGAS_INTERFAZ_PUERTO:-8000}:8000"
-    networks: [interfaz_net]
+    # Sin puertos publicados, como Airflow y MLflow (ADR-0018): se abre por túnel SSH
+    # a su IP fija. Fuera del servidor nadie llega, y no depende de un cortafuegos.
+    networks:
+      interfaz_net:
+        ipv4_address: 172.31.0.12   # destino del túnel: -L 8000:172.31.0.12:8000
     restart: unless-stopped
 
 networks:
@@ -207,6 +207,9 @@ networks:
     # PostgreSQL, MLflow ni el proxy del socket. El aislamiento no depende de
     # configurarlo bien, depende de que no tenga a dónde ir.
     name: lojagas_interfaz_net
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24   # fija: la IP de la interfaz es el destino del túnel
 
 volumes:
   airflow_logs:

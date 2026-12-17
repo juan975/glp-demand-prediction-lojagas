@@ -44,7 +44,6 @@ Valores de producción (los que no están aquí se dejan como vienen):
 | Variable | Valor |
 |---|---|
 | `LOJAGAS_DATA_ROOT` | `/srv/lojagas` |
-| `LOJAGAS_LAN_IP` | la IP fija de la VM |
 | `AIRFLOW_UID`, `LOJAGAS_UID` | el resultado de `id -u` |
 | `ODOO_URL` | `https://lojagasv17.odoo.com` |
 | `ODOO_API_KEY` | el token de la API de datasets que entrega Lojagas (empieza con `lgml_`) |
@@ -91,41 +90,33 @@ docker compose ps
 
 Tienen que quedar encendidos `postgres`, `mlflow`, `docker-proxy`, `airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor` e `interfaz` (este último, `healthy`), y `airflow-init` terminado con código 0.
 
-## 7. Cortafuegos
+## 7. Acceso por SSH
 
-Docker publica el puerto del tablero con sus propias reglas de iptables, que pasan por delante de `ufw`. La restricción va en la cadena `DOCKER-USER`:
-
-```bash
-IFAZ=$(ip route show default | awk '{print $5; exit}')
-sudo iptables -I DOCKER-USER -i "$IFAZ" -p tcp --dport 8000 ! -s <subred de planificación, p. ej. 192.168.10.0/24> -j DROP
-sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save
-```
-
-Y SSH solo desde el equipo del administrador, con cuidado de no cerrarse la puerta:
+El sistema no publica ningún puerto: Airflow, MLflow y el tablero se abren por túnel SSH (ADR-0018). La única entrada al servidor es el SSH, así que es lo que hay que proteger. Recomendado: SSH solo desde los equipos de quienes administran, con cuidado de no cerrarse la puerta:
 
 ```bash
 sudo ufw allow from <IP del administrador> to any port 22 proto tcp
 sudo ufw enable
 ```
 
-SSH solo con llave, nunca con contraseña. Primero, desde el equipo del administrador, `ssh-copy-id <usuario>@<IP de la VM>` y comprobar que entra sin pedir contraseña. Después, en el servidor:
+Y SSH solo con llave, nunca con contraseña. Primero, desde el equipo del administrador, `ssh-copy-id <usuario>@<IP de la VM>` y comprobar que entra sin pedir contraseña. Después, en el servidor:
 
 ```bash
 printf "PasswordAuthentication no\nPermitRootLogin no\n" | sudo tee /etc/ssh/sshd_config.d/90-lojagas.conf
 sudo systemctl reload ssh
 ```
 
-Antes de cerrar la sesión abierta, entrar desde otra terminal para confirmar que la llave funciona.
+Antes de cerrar la sesión abierta, entrar desde otra terminal para confirmar que la llave funciona. Si TI decide no restringir por IP o no usar llave, se anota en el acta de entrega como riesgo aceptado.
 
 ## 8. Comprobaciones
 
 Desde el equipo del administrador, abrir el túnel a las consolas (la ventana queda abierta):
 
 ```bash
-ssh -L 8080:172.30.0.11:8080 -L 5000:172.30.0.10:5000 <usuario>@<IP de la VM>
+ssh -L 8080:172.30.0.11:8080 -L 5000:172.30.0.10:5000 -L 8000:172.31.0.12:8000 <usuario>@<IP de la VM>
 ```
 
-Airflow queda en `http://localhost:8080` y MLflow en `http://localhost:5000`. Luego, la [ruta de pruebas](06-pruebas.md) completa, que incluye las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
+Airflow queda en `http://localhost:8080`, MLflow en `http://localhost:5000` y el tablero en `http://localhost:8000`. Al cerrar la ventana del túnel, los tres dejan de abrir. Luego, la [ruta de pruebas](06-pruebas.md) completa, que incluye las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
 
 ```bash
 docker compose exec airflow-scheduler airflow dags test prueba_humo
@@ -156,7 +147,7 @@ cd ~/glp-demand-prediction-lojagas && scripts/medir_recursos.sh 2 /srv/lojagas/m
 1. En Airflow, `prediccion_mensual` → *Trigger DAG* con `fecha_ejecucion` = el día 2 del mes en curso (AAAA-MM-02). La ingesta, la curación y las características terminan en verde. **`predecir` falla, y es lo esperado:** todavía no hay modelo en producción.
 2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con los alias `candidato` y `produccion`: pasó las verificaciones del [ADR-0007](../adr/0007-promocion-modelos.md) y se promovió sola. Si la tarea `evaluacion` quedó en rojo, el mensaje dice qué verificación falló ([03-operacion.md](03-operacion.md#cuando-algo-falla)).
 3. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
-4. Abrir `http://<IP de la VM>:8000` desde un equipo de planificación: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
+4. Con el túnel abierto, `http://localhost:8000`: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
 5. Ctrl+C en la medición: imprime el pico de RAM de cada contenedor y el total.
 
 ## 11. Dejarlo en automático

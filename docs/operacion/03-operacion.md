@@ -34,7 +34,7 @@ Después: `docker compose up -d`, que vuelve a crear los contenedores de Airflow
 ## Cada mes, el día 2 o 3
 
 1. En Airflow, la corrida de `prediccion_mensual` del día está en verde. **`ingesta_externas` puede quedar en rojo sin que importe:** si Copernicus no responde, la predicción sigue, porque el modelo no usa el clima.
-2. El tablero (`http://<IP de la VM>:8000`) muestra el mes nuevo, y en *Reportes* están el Excel y el PDF.
+2. El tablero (por el túnel SSH, `http://localhost:8000`) muestra el mes nuevo, y en *Reportes* están el Excel y el PDF.
 3. En *Predicho frente a vendido*, el mes que se acaba de cerrar ya tiene lo vendido. Un error mucho mayor que el error medio esperado de ese segmento (por ejemplo, más de 5 % en el doméstico) se anota y se investiga: puede ser un problema de datos o un cambio real de la demanda.
 4. Respaldo mensual ([04-respaldo.md](04-respaldo.md)).
 
@@ -57,7 +57,7 @@ Solo hay que actuar en dos casos:
 | `predecir` en rojo: falta el alias `produccion` | Ninguna versión pasó todavía las verificaciones (por ejemplo, el primer reentrenamiento terminó con `evaluacion` en rojo) | Revisar el motivo en `evaluacion`, corregir y relanzar `reentrenamiento`; después *Clear* de `predecir` |
 | `evaluacion` en rojo: "quedó como candidato y no se promovió" | Falló una verificación del ADR-0007 | Ver la sección del semestre, caso 1 |
 | `curacion` en rojo: "Combinaciones sin segmento en mapa_segmentos.csv" | Odoo trae una categoría de producto que no está en `referencias/mapa_segmentos.csv` | Decidir con planificación a qué segmento va; actualizar el mapa en el repositorio y desplegar la versión nueva |
-| El tablero no abre | El contenedor `interfaz` se detuvo | `docker compose ps`; `docker compose up -d interfaz`. Mientras tanto, los reportes están en `/srv/lojagas/reportes/` |
+| El tablero no abre | El túnel SSH no está abierto, o no incluye `-L 8000:172.31.0.12:8000`; o el contenedor `interfaz` se detuvo | Abrir el túnel con las tres consolas; si sigue sin abrir, `docker compose ps` y `docker compose up -d interfaz`. Mientras tanto, los reportes están en `/srv/lojagas/reportes/` |
 | Disco lleno | Logs o respaldos | `docker system df` y `du -sh /srv/lojagas/*`; borrar imágenes viejas con `docker image prune` |
 
 Toda corrida se puede repetir: en Airflow, *Trigger DAG* de `prediccion_mensual` con `fecha_ejecucion` = el día 2 del mes que se quiere rehacer. Reemplaza ese mes en los datos y en los pronósticos; no duplica.

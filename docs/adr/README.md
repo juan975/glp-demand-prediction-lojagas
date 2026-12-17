@@ -12,12 +12,13 @@ Formato: contexto → decisión → alternativas → consecuencias. Un ADR **no 
 | [0006](0006-delta-lake-sin-dvc.md) | Versionado de datos con Delta Lake, sin DVC | Aceptado |
 | [0007](0007-promocion-modelos.md) | Promoción automática de modelos, con verificaciones; manual solo cuando fallan | **Propuesto**: falta confirmarlo con Lojagas |
 | [0011](0011-interfaz-contenedor-unico.md) | Interfaz de consulta en un único contenedor, desacoplada por archivos | Aceptado (quién escribe las métricas lo reemplaza el 0016) |
-| [0012](0012-acceso-sin-autenticacion-segmentacion.md) | Acceso sin autenticación por segmentación de red, y retiro del SMB | Aceptado |
+| [0012](0012-acceso-sin-autenticacion-segmentacion.md) | Acceso sin autenticación por segmentación de red, y retiro del SMB | Aceptado (el acceso por la red lo reemplaza el 0018) |
 | [0013](0013-vistas-documentadas-con-diagrama.md) | Vistas de arquitectura que se documentan con diagrama | Aceptado |
 | [0014](0014-calendario-horizonte.md) | Calendario de ejecución y horizonte de predicción | **Propuesto**: falta la fecha límite de pedido de Lojagas |
 | [0015](0015-segmentacion-red.md) | Segmentación de red de la plataforma | Aceptado |
 | [0016](0016-publicacion-desde-prediccion.md) | Publicación de resultados desde la predicción (`publicacion.py`) | Aceptado |
 | [0017](0017-modo-acompanamiento.md) | Modo de acompañamiento antes de usar el sistema para el pedido | **Propuesto**: faltan los criterios confirmados por Lojagas |
+| [0018](0018-tablero-por-tunel.md) | El tablero se abre por túnel SSH, como Airflow y MLflow | Aceptado |
 
 ## Pendientes (ya comprometidos en la tesis)
 

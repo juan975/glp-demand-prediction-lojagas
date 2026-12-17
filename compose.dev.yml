@@ -5,3 +5,5 @@ services:
     ports: ["127.0.0.1:5000:5000"]
   airflow-apiserver:
     ports: ["127.0.0.1:8080:8080"]
+  interfaz:
+    ports: ["127.0.0.1:8000:8000"]

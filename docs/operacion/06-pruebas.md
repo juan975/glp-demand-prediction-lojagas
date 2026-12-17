@@ -8,12 +8,13 @@ En los comandos, `<…>` es un valor que hay que reemplazar. Se corren desde la 
 
 ## Seguridad
 
-**S1. El tablero solo se abre desde planificación** (servidor)
-Desde un equipo de la subred de planificación y desde uno de otra subred:
+**S1. El tablero solo se abre por túnel** (servidor)
+Desde cualquier equipo de la red, sin túnel, y después con el túnel abierto (`-L 8000:172.31.0.12:8000`):
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://<IP del servidor>:8000/salud
+curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://<IP del servidor>:8000/salud   # sin túnel
+curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://localhost:8000/salud             # con túnel
 ```
-Esperado: `200` desde planificación; desde la otra subred, sin respuesta (`000`). Desde fuera de Lojagas, tampoco responde.
+Esperado: `000` sin túnel y `200` con túnel. Además, `docker compose ps` no muestra puertos publicados en ningún servicio.
 
 **S2. Airflow y MLflow no se publican** (servidor)
 Desde cualquier equipo de la red:
@@ -89,8 +90,8 @@ Esperado: `uid=<LOJAGAS_UID>` en todos, nunca `uid=0`.
 
 **S9. El tablero no acepta escrituras ni sale de su carpeta**
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" -X POST http://<IP del servidor>:8000/
-curl -s -o /dev/null -w "%{http_code}\n" "http://<IP del servidor>:8000/reportes/..%2F..%2Fetc%2Fpasswd"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/
+curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:8000/reportes/..%2F..%2Fetc%2Fpasswd"
 ```
 Esperado: `405` y `404`.
 
@@ -100,9 +101,9 @@ lsblk -f | grep -i crypt            # disco cifrado (o confirmación escrita de 
 sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin)'
 stat -c %a .env
 grep '^LOJAGAS_IMAGE_TAG=' .env
-sudo iptables -S DOCKER-USER | grep 8000
+sudo ufw status
 ```
-Esperado: el disco aparece como `crypto_LUKS`; `passwordauthentication no` y `permitrootlogin no` (SSH solo con llave); `.env` con `600`; la etiqueta de la imagen sin `-dirty`; la regla que descarta el puerto 8000 fuera de la subred de planificación.
+Esperado: el disco aparece como `crypto_LUKS`; `passwordauthentication no` y `permitrootlogin no` (SSH solo con llave); `.env` con `600`; la etiqueta de la imagen sin `-dirty`; SSH permitido solo desde los equipos de administración. Lo que TI decida no aplicar (cifrado, llave, restricción por IP) se anota en el acta como riesgo aceptado.
 
 **S11. Vulnerabilidades conocidas en las dependencias**
 ```bash
@@ -161,7 +162,7 @@ Una por vez, y se deja todo como estaba después de cada una:
 | Mes repetido | *Trigger DAG* de `prediccion_mensual` con la misma `fecha_ejecucion` dos veces | Ningún mes duplicado en Raw ni en el tablero |
 
 **F9. El servidor se reinicia y todo vuelve** (servidor)
-`sudo reboot`; al volver, `docker compose ps` como en F2 y el tablero abre desde planificación.
+`sudo reboot`; al volver, `docker compose ps` como en F2 y el tablero abre por el túnel.
 
 **F10. Respaldo y restauración**
 Seguir [04-respaldo.md](04-respaldo.md) y restaurar en una VM de prueba.
