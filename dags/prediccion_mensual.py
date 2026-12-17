@@ -1,8 +1,9 @@
 """Escenario +1 (a): generación mensual programada de la predicción.
 
 Ingesta → Procesamiento (curación, ingeniería de características) → ML (predicción, reportes).
-Corre el día 2 del mes M, procesa el último mes cerrado (M−1) y, con horizonte 2, predice
-M+1: el 2 de noviembre procesa octubre y predice diciembre (ADR-0014, provisional).
+Corre el día 2 del mes M (`LOJAGAS_DIA_PREDICCION` en el .env), procesa el último mes cerrado
+(M−1) y, con horizonte 2, predice M+1: el 2 de noviembre procesa octubre y predice diciembre
+(ADR-0014, provisional).
 
 Si falla la ingesta de fuentes externas (p. ej., Copernicus caído o con la cola llena), la
 predicción sigue con lo que Raw ya tiene: la configuración A no usa variables externas. La
@@ -14,15 +15,22 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pendulum
-from _comun import FECHA_EJECUCION, SECRETO_PII, SECRETOS_CDS, SECRETOS_ODOO, tarea
+from _comun import (
+    DIA_PREDICCION,
+    FECHA_EJECUCION,
+    INICIO,
+    SECRETO_PII,
+    SECRETOS_CDS,
+    SECRETOS_ODOO,
+    tarea,
+)
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG, Param
 
 with DAG(
     dag_id="prediccion_mensual",
-    schedule="0 6 2 * *",
-    start_date=pendulum.datetime(2026, 11, 1, tz="America/Guayaquil"),
+    schedule=f"0 6 {DIA_PREDICCION} * *",  # LOJAGAS_DIA_PREDICCION del .env (2 por defecto)
+    start_date=INICIO,
     catchup=False,
     max_active_runs=1,
     tags=["lojagas", "batch"],

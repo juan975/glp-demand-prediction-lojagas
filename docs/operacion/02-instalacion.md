@@ -51,6 +51,7 @@ Valores de producción (los que no están aquí se dejan como vienen):
 | `CDSAPI_URL`, `CDSAPI_KEY` | los de la cuenta de Copernicus |
 | `AIRFLOW_ADMIN_USER`, `AIRFLOW_ADMIN_PASSWORD` | usuario y contraseña de la consola de Airflow |
 | `POSTGRES_PASSWORD`, `AIRFLOW_DB_PASSWORD`, `MLFLOW_DB_PASSWORD` | contraseñas largas y distintas |
+| `LOJAGAS_DIA_PREDICCION`, `LOJAGAS_DIA_REENTRENAMIENTO`, `LOJAGAS_MESES_REENTRENAMIENTO` | opcionales: el calendario de los DAGs (2, 5 y `1,7` si no se ponen; [03-operacion.md](03-operacion.md#cambiar-las-fechas)) |
 
 **No se define `COMPOSE_FILE`.** `compose.dev.yml` es solo para desarrollo: publica Airflow y MLflow, y en el servidor no deben estar publicados.
 
@@ -153,11 +154,10 @@ cd ~/glp-demand-prediction-lojagas && scripts/medir_recursos.sh 2 /srv/lojagas/m
 ```
 
 1. En Airflow, `prediccion_mensual` → *Trigger DAG* con `fecha_ejecucion` = el día 2 del mes en curso (AAAA-MM-02). La ingesta, la curación y las características terminan en verde. **`predecir` falla, y es lo esperado:** todavía no hay modelo en producción.
-2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con alias `candidato`.
-3. Promover la versión con la lista del [ADR-0007](../adr/0007-promocion-modelos.md): en MLflow, *Models* → `lojagas_demanda_glp` → versión 1 → alias `produccion`.
-4. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
-5. Abrir `http://<IP de la VM>:8000` desde un equipo de planificación: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
-6. Ctrl+C en la medición: imprime el pico de RAM de cada contenedor y el total.
+2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con los alias `candidato` y `produccion`: pasó las verificaciones del [ADR-0007](../adr/0007-promocion-modelos.md) y se promovió sola. Si la tarea `evaluacion` quedó en rojo, el mensaje dice qué verificación falló ([03-operacion.md](03-operacion.md#cuando-algo-falla)).
+3. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
+4. Abrir `http://<IP de la VM>:8000` desde un equipo de planificación: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
+5. Ctrl+C en la medición: imprime el pico de RAM de cada contenedor y el total.
 
 ## 11. Dejarlo en automático
 
