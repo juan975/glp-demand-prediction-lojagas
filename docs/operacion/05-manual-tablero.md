@@ -16,7 +16,7 @@ Mientras esa ventana esté abierta, en el navegador:
 
 **`http://localhost:8000`**
 
-Al cerrar la ventana, el tablero deja de abrir. Sin cuenta SSH en el servidor no se llega a él, desde ninguna red. Es a propósito.
+Al cerrar la ventana, el tablero deja de abrir. Si en ese computador corre Docker Desktop con el sistema de desarrollo, `localhost:8000` ya está ocupado: se usa otro puerto, por ejemplo `-L 18000:172.31.0.12:8000` y `http://localhost:18000`. Sin cuenta SSH en el servidor no se llega a él, desde ninguna red. Es a propósito.
 
 ## Qué muestra
 

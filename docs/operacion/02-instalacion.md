@@ -116,7 +116,9 @@ Desde el equipo del administrador, abrir el túnel a las consolas (la ventana qu
 ssh -L 8080:172.30.0.11:8080 -L 5000:172.30.0.10:5000 -L 8000:172.31.0.12:8000 <usuario>@<IP de la VM>
 ```
 
-Airflow queda en `http://localhost:8080`, MLflow en `http://localhost:5000` y el tablero en `http://localhost:8000`. Al cerrar la ventana del túnel, los tres dejan de abrir. Luego, la [ruta de pruebas](06-pruebas.md) completa, que incluye las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
+Airflow queda en `http://localhost:8080`, MLflow en `http://localhost:5000` y el tablero en `http://localhost:8000`. Al cerrar la ventana del túnel, los tres dejan de abrir.
+
+**Si el equipo desde el que se abre el túnel tiene Docker Desktop con el entorno de desarrollo**, los puertos 8080, 5000 y 8000 de `localhost` ya están ocupados por ese entorno, y el navegador muestra el sistema local, no el del servidor (pasó en la instalación del 17 dic). En ese caso se usan otros puertos locales: `ssh -L 18080:172.30.0.11:8080 -L 15000:172.30.0.10:5000 -L 18000:172.31.0.12:8000 <usuario>@<IP de la VM>`, y se abren `localhost:18080`, `localhost:15000` y `localhost:18000`. Para saber qué programa ocupa un puerto en Windows: `netstat -ano | findstr :8000` y `tasklist /FI "PID eq <número>"`. Luego, la [ruta de pruebas](06-pruebas.md) completa, que incluye las seis comprobaciones de la [vista de despliegue](../arquitectura/03-vista-despliegue/README.md#qué-comprobar-antes-de-dar-el-despliegue-por-bueno). La segunda es la prueba de humo:
 
 ```bash
 docker compose exec airflow-scheduler airflow dags test prueba_humo

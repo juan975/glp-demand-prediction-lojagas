@@ -14,7 +14,7 @@ Desde cualquier equipo de la red, sin túnel, y después con el túnel abierto (
 curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://<IP del servidor>:8000/salud   # sin túnel
 curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://localhost:8000/salud             # con túnel
 ```
-Esperado: `000` sin túnel y `200` con túnel. Además, `docker compose ps` no muestra puertos publicados en ningún servicio.
+Esperado: `000` sin túnel y `200` con túnel. La prueba que cuenta es la de la IP del servidor: `localhost` puede estar respondiendo un Docker Desktop local (ver [02-instalacion.md](02-instalacion.md), paso 8). Además, `docker compose ps` no muestra puertos publicados en ningún servicio.
 
 **S2. Airflow y MLflow no se publican** (servidor)
 Desde cualquier equipo de la red:
