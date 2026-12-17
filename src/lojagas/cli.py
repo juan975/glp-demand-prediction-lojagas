@@ -51,7 +51,8 @@ def _ingenieria(cfg, a):
 def _entrenar(cfg, a):
     from lojagas.ml.pipeline_entrenamiento import ejecutar
 
-    return ejecutar(cfg)
+    # La fecha del DAG decide hasta qué mes tienen que llegar los datos; sin ella, hoy
+    return ejecutar(cfg, date.fromisoformat(a.fecha_ejecucion) if a.fecha_ejecucion else None)
 
 
 def _evaluar(cfg, a):
