@@ -10,7 +10,7 @@ authors = [
 ]
 # Núcleo compartido por las imágenes Ingesta y ML
 dependencies = [
-    "pandas>=2.2",
+    "pandas>=3.1,<4",  # la versión probada (C-16): pandas 3 cambió copias y textos
     "numpy>=1.26",
     "pyarrow>=16",
     "deltalake>=1.0",
@@ -41,7 +41,7 @@ interfaz = [
 # Contenedor ML (sin torch: se instala aparte, ver extra "lstm")
 ml = [
     "scikit-learn>=1.5",
-    "xgboost>=2.1",
+    "xgboost-cpu>=3.0",  # sin CUDA (C-17): el servidor no tiene GPU
     "lightgbm>=4.5",
     "optuna>=4.0",
     "mlflow==3.18.0",  # misma versión que el servidor (docker/mlflow/Dockerfile)
