@@ -75,6 +75,40 @@ def test_walk_forward_y_resumen(features):
     assert resumen.loc[TOTAL, "wape"] == pytest.approx(esperado)
 
 
+METRICAS_BUENAS = {
+    "congelada.total.wape": 2.0,
+    "congelada.domestico.wape": 2.0,
+    "estacional_ingenuo.domestico.wape": 3.3,
+}
+
+
+@pytest.mark.parametrize(
+    ("cambios", "motivo"),
+    [
+        ({}, None),
+        ({"params": {"datos_hasta": "2026-10"}}, "se entrenó con datos hasta 2026-10"),
+        ({"tags": {"imagen_tag": "a1b2c3-dirty"}}, "cambios sin commit"),
+        ({"metricas": {"congelada.domestico.wape": 3.4}}, "en el doméstico no supera"),
+        ({"wape_produccion": 1.5}, "empeora más de 25%"),  # 2,00 > 1,5 × 1,25
+        ({"wape_produccion": 1.7}, None),  # 2,00 < 1,7 × 1,25: dentro de la tolerancia
+    ],
+)
+def test_verificaciones_de_promocion(cambios, motivo):
+    from lojagas.ml.evaluacion import verificar_promocion
+
+    problemas = verificar_promocion(
+        {**METRICAS_BUENAS, **cambios.get("metricas", {})},
+        {"datos_hasta": "2026-11", **cambios.get("params", {})},
+        {"imagen_tag": "a1b2c3", **cambios.get("tags", {})},
+        pd.Timestamp("2026-11-01"),
+        cambios.get("wape_produccion"),
+    )
+    if motivo is None:
+        assert problemas == []
+    else:
+        assert len(problemas) == 1 and motivo in problemas[0]
+
+
 def test_resumen_total_alimenta_el_criterio_de_exito():
     metricas_corrida = {
         "congelada.total.wape": 1.8,
@@ -156,10 +190,12 @@ def test_flujo_completo_con_mlflow_local(tmp_path, features):
     resultado = evaluacion.ejecutar(cfg)
     assert resultado["registrado"] and resultado["run_id"] == run_id
 
-    # La promoción es manual (ADR-0007): aquí la hace la prueba
-    MlflowClient(cfg.mlflow_uri).set_registered_model_alias(
-        cfg.modelo_registrado, cfg.alias_produccion, resultado["version"]
+    # Pasó las verificaciones del ADR-0007: queda en producción sin intervención
+    assert resultado["promovido"]
+    vigente = MlflowClient(cfg.mlflow_uri).get_model_version_by_alias(
+        cfg.modelo_registrado, cfg.alias_produccion
     )
+    assert vigente.version == resultado["version"]
     # En la plataforma, `predecir` corre en un contenedor nuevo: su experimento activo es
     # "Default", no el del entrenamiento. Nada de la predicción puede depender de eso
     mlflow.set_experiment(experiment_id="0")

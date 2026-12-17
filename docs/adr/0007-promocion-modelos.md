@@ -1,30 +1,36 @@
 # 0007 — Política de promoción de modelos
 
-**Estado:** Propuesto (dic 2026). Se acepta cuando el equipo y Lojagas confirmen quién promueve después de la entrega.
+**Estado:** Propuesto (dic 2026). Se acepta cuando el equipo y Lojagas lo confirmen.
 
 ## Contexto
-El DAG `reentrenamiento` corre el 5 de enero y el 5 de julio. `evaluacion.py` registra una versión nueva en el Model Registry, con alias `candidato`, solo si la configuración congelada supera al estacional ingenuo en el WAPE del total (criterio de éxito, I-13). `predictor.py` predice con la versión que tenga el alias `produccion`.
+El DAG `reentrenamiento` corre el 5 de enero y el 5 de julio (configurable). `evaluacion.py` registra una versión nueva en el Model Registry, con alias `candidato`, solo si la configuración congelada supera al estacional ingenuo en el WAPE del total (criterio de éxito, I-13). `predictor.py` predice con la versión que tenga el alias `produccion`.
 
-La configuración está congelada (notebook 17): cada reentrenamiento es el mismo método con seis meses más de datos. Lo que puede salir mal no es el método, sino los datos: un mes cargado a medias, un cambio de definición en Odoo como el de `canal_venta` en 2025 o una imagen construida con código sin commit. El walk-forward detecta parte de eso, pero no todo.
+La configuración está congelada (notebook 17): cada reentrenamiento es el mismo método con seis meses más de datos. Lo que puede salir mal no es el método, sino los datos o la versión del código: un mes cargado a medias, un cambio de definición en Odoo como el de `canal_venta` en 2025, una imagen construida con cambios sin commit.
+
+Una promoción manual obliga a alguien de TI a revisar MLflow dos veces al año, aun cuando todo salió bien. El sistema debe ahorrar trabajo, no sumarlo.
 
 ## Decisión
-La promoción es **manual**. La hace el administrador del sistema entre el reentrenamiento (día 5) y la corrida mensual siguiente (día 2 del mes siguiente), en la interfaz de MLflow (por túnel SSH, ADR-0015), después de revisar cuatro cosas en la corrida de reentrenamiento:
+La promoción es **automática**, con cuatro verificaciones. `evaluacion.py` las aplica después de registrar la versión nueva:
 
-1. **Terminó y superó al estacional ingenuo** (etiqueta `supera_estacional_ingenuo = True`). Si no lo superó, `evaluacion.py` no registra versión: no hay nada que promover. Se mantiene la vigente y se abre un issue con el hallazgo.
-2. **Se entrenó con los datos y el código correctos:** el parámetro `datos_hasta` es el último mes cerrado y la etiqueta `imagen_tag` es la versión desplegada, sin `-dirty`.
+1. **Superó al estacional ingenuo** en el WAPE del total. Si no lo superó, no hay versión que promover.
+2. **Se entrenó con los datos y el código correctos:** el parámetro `datos_hasta` de la corrida es el último mes de la zona Feature, y la etiqueta `imagen_tag` no termina en `-dirty`.
 3. **El doméstico, el único segmento con un modelo que aprende, supera al estacional ingenuo** (`congelada.domestico.wape` < `estacional_ingenuo.domestico.wape`).
-4. **El WAPE del total no empeora más de un 25 %** frente al de la versión en producción (por ejemplo, de 1,84 % a más de 2,30 %). Las dos versiones se midieron sobre meses de prueba distintos, así que no es una comparación pareada: es una alarma contra un reentrenamiento roto, no un criterio de mejora.
+4. **El WAPE del total no empeora más de un 25 %** frente al de la versión en producción (por ejemplo, de 1,84 % a más de 2,30 %). Las dos versiones se midieron sobre meses de prueba distintos, así que no es una comparación pareada: es una alarma contra un reentrenamiento roto, no un criterio de mejora. En el primer despliegue no hay versión en producción y esta verificación no aplica.
 
-Si las cuatro se cumplen, se mueve el alias `produccion` a la versión nueva y se anota en la descripción de esa versión quién la promovió y cuándo.
+**Si pasa las cuatro,** el alias `produccion` pasa a la versión nueva y la corrida queda con la etiqueta `promocion = automatica`.
 
-**Vuelta atrás:** se mueve el alias `produccion` a la versión anterior. MLflow conserva todas las versiones, y la tabla `demanda_mensual` guarda la versión del modelo de cada pronóstico, así que un mes predicho con otra versión sigue siendo rastreable.
+**Si falla alguna,** la versión queda como `candidato`, la producción no cambia y la tarea `evaluacion` termina en rojo con el motivo. Esa es la alarma: solo entonces alguien revisa la corrida y decide. Puede corregir y volver a entrenar, o mover el alias a mano si el motivo no invalida la versión.
+
+**Vuelta atrás:** se mueve el alias `produccion` a la versión anterior. MLflow conserva todas las versiones, y la tabla `demanda_mensual` guarda la versión del modelo de cada pronóstico.
 
 ## Alternativas descartadas
-- **Promoción automática** (`evaluacion.py` mueve el alias si se cumple el criterio de éxito). Ahorra un paso dos veces al año, pero un problema de datos que no rompa el criterio pasaría a producción sin que nadie lo mire. Revisar cuatro valores cuesta minutos.
-- **Exigir una prueba pareada (Wilcoxon) entre la versión nueva y la vigente.** Con seis meses nuevos no tiene potencia: casi nunca rechazaría, y no detecta lo que importa aquí, que es un reentrenamiento roto.
+- **Promoción manual con lista de verificación** (la primera versión de este ADR). Revisar cuatro valores cuesta minutos, pero obliga a una persona a hacerlo cada semestre aunque todo esté bien. La automatización aplica la misma lista y deja a la persona solo los casos en que algo falló.
+- **Elegir automáticamente el mejor método de cada segmento en cada reentrenamiento.** Se simuló sin mirar el futuro (14 meses, oct-2025 a nov-2026). Elegir el de menor error del pasado dio 1,97 % de WAPE en el total, contra 1,82 % del método fijo, y cambió de método 5 o 6 veces en los segmentos chicos. Una regla más exigente dio 2,41 %. Lo que se promueve es la configuración congelada; cambiar de método es otra decisión, con meses nuevos (registro prospectivo).
+- **Exigir una prueba pareada (Wilcoxon) entre la versión nueva y la vigente.** Con seis meses nuevos no tiene potencia, y no detecta lo que importa aquí, que es un reentrenamiento roto.
 
 ## Consecuencias
-- Si nadie promueve, la corrida del día 2 usa la versión anterior y no se detiene. El tablero y el PDF muestran la versión y la fecha de entrenamiento, así que se nota.
-- En el primer despliegue no hay versión en producción: `predecir` falla hasta la primera promoción. Es a propósito, porque el primer modelo también se revisa.
-- Tras la entrega, promueve el administrador de Lojagas, que es quien tiene el túnel SSH. El manual de operación tiene que incluir esta lista.
-- Si algún día el monitoreo (ADR-0008, pendiente) dispara reentrenamientos fuera del calendario, esta política se aplica igual.
+- En la operación normal nadie revisa MLflow. TI actúa solo si `evaluacion` termina en rojo.
+- En el primer despliegue, el primer reentrenamiento deja el modelo en producción sin paso manual.
+- Mientras el sistema esté en modo de acompañamiento (ADR-0017), una promoción no afecta el pedido de Lojagas; cuando se use, la misma regla sigue valiendo.
+- La tolerancia del 25 % está en `evaluacion.TOLERANCIA_EMPEORAR`.
+- Si el monitoreo (ADR-0008, pendiente) dispara reentrenamientos fuera del calendario, esta política se aplica igual.
