@@ -172,7 +172,7 @@ Esperado: el tablero muestra los mismos pronósticos y MLflow tiene la misma ver
 
 **F11. Recursos y duración**
 Durante una corrida completa, en otra sesión: `scripts/medir_recursos.sh 2 <archivo.csv>` y Ctrl+C al terminar.
-Esperado: pico de RAM de todos los contenedores muy por debajo de lo asignado (en desarrollo, el 16 de diciembre de 2026: 4,0 GiB). Se anota también cuánto tardó la corrida.
+Esperado: pico de RAM de todos los contenedores muy por debajo de lo asignado (en desarrollo, el 16 de diciembre de 2026: 4,0 GiB; en la VM de Lojagas, el 18 de diciembre: 5,4 GiB, con MLflow en 2,5 GiB). Se anota también cuánto tardó la corrida.
 
 **F12. La primera corrida automática** (servidor)
 El día 3 del primer mes después de instalar: la corrida de `prediccion_mensual` del día 2 está en verde sin que nadie la lanzara, y el tablero muestra el mes nuevo.

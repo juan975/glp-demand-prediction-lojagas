@@ -154,7 +154,7 @@ Con el túnel abierto. Se mide a la vez el consumo real, en otra sesión SSH:
 cd ~/glp-demand-prediction-lojagas && scripts/medir_recursos.sh 2 /srv/lojagas/medicion_inicial.csv
 ```
 
-1. En Airflow, `prediccion_mensual` → *Trigger DAG* con `fecha_ejecucion` = el día 2 del mes en curso (AAAA-MM-02). La ingesta, la curación y las características terminan en verde. **`predecir` falla, y es lo esperado:** todavía no hay modelo en producción.
+1. En Airflow, activar (quitar la pausa) `prediccion_mensual` y `reentrenamiento`: un DAG pausado no corre ni lanzado a mano, la corrida se queda en cola. **Al activar `prediccion_mensual`, Airflow lanza solo la corrida del último día de predicción que ya pasó** (`scheduled__AAAA-MM-02…`); esa es la primera corrida y no hace falta lanzarla a mano. Si el día de predicción del mes todavía no llegó, se lanza con *Trigger DAG* y `fecha_ejecucion` = el día 2 del mes en curso. La ingesta, la curación y las características terminan en verde. **`predecir` falla, y es lo esperado:** todavía no hay modelo en producción.
 2. `reentrenamiento` → *Trigger DAG*. Al terminar, en MLflow aparece la versión 1 del modelo `lojagas_demanda_glp` con los alias `candidato` y `produccion`: pasó las verificaciones del [ADR-0007](../adr/0007-promocion-modelos.md) y se promovió sola. Si la tarea `evaluacion` quedó en rojo, el mensaje dice qué verificación falló ([03-operacion.md](03-operacion.md#cuando-algo-falla)).
 3. En Airflow, en la corrida del paso 1, tarea `predecir` → *Clear*, incluyendo las siguientes. Terminan en verde.
 4. Con el túnel abierto, `http://localhost:8000`: el tablero muestra el pronóstico. En `/srv/lojagas/reportes/` quedan el Excel y el PDF.
@@ -162,4 +162,4 @@ cd ~/glp-demand-prediction-lojagas && scripts/medir_recursos.sh 2 /srv/lojagas/m
 
 ## 11. Dejarlo en automático
 
-En Airflow, activar (quitar la pausa) `prediccion_mensual`, `reentrenamiento`, `vias_diario` y `limpieza_logs`. Desde ahí corre solo ([03-operacion.md](03-operacion.md)).
+En Airflow, activar (quitar la pausa) `vias_diario` y `limpieza_logs`; los otros dos ya quedaron activos en el paso 10. Desde ahí corre solo ([03-operacion.md](03-operacion.md)).
