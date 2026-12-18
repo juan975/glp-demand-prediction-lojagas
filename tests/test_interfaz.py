@@ -157,9 +157,9 @@ def test_tablero_muestra_el_ultimo_mes_el_total_y_el_modelo(con_datos):
     assert "ventas de hace 2 meses" not in html  # peso 0: no se muestra
     assert "3.470,0" in html  # lo vendido en diciembre
     assert "estacional ajustado por días de venta" in html
-    assert "3.357,0" in html  # método actual del total de enero: 3300 + 57
+    assert "3.357,0" in html  # método manual del total de enero: 3300 + 57
     assert "lo vendido en enero 2026" in html
-    assert "Seguimiento frente al método actual" in html
+    assert "Seguimiento frente al método manual" in html
     assert "1 de al menos 6 meses comparados" in html
 
 
@@ -173,9 +173,19 @@ def test_tablero_resume_la_historia_de_ventas(con_datos):
     assert "39.061 <small>t</small>" in html
     assert "+4,5 % interanual" in html
     assert "desde enero 2025" in html
-    # Error del método actual en la validación, con el total como la suma de los segmentos
+    # Error del método manual en la validación, con el total como la suma de los segmentos
     # de cada mes: (107 + 112) / (3270 + 3280)
-    assert "El método actual: 3,34 %, en 2 meses medidos" in html
+    assert "El método manual: 3,34 %, en 2 meses medidos" in html
+
+
+def test_tablero_trae_los_filtros_y_la_comparacion_de_periodos(con_datos):
+    html = cliente.get("/").text
+    for filtro in ("selector-segmento", "selector-vista", "selector-ventana"):
+        assert f'id="{filtro}"' in html
+    assert 'data-valor="anos"' in html
+    assert "Comparar períodos" in html
+    assert 'id="plantilla-comparacion"' in html
+    assert 'id="anadir-comparacion"' in html
 
 
 def test_series_de_la_grafica():

@@ -558,3 +558,143 @@ details.tarjeta[open] > summary { margin-bottom: 12px; }
   body { background: #fff; }
   .tarjeta { box-shadow: none; break-inside: avoid; }
 }
+
+/* ---------- Filtros y comparaciones ---------- */
+
+[hidden] { display: none !important; }
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin: 0 0 14px;
+}
+
+.boton {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--linea-fuerte);
+  background: var(--superficie);
+  color: var(--marca-tinta);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, opacity 150ms ease;
+}
+.boton:active:not(:disabled) { transform: scale(0.97); }
+.boton:disabled { opacity: 0.45; cursor: not-allowed; }
+.boton:focus-visible, .boton-icono:focus-visible, .chip-ano:focus-visible, .campo select:focus-visible {
+  outline: 2px solid var(--marca);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .boton:hover:not(:disabled) { background: var(--superficie-2); }
+  .boton-icono:hover { background: var(--linea); color: var(--tinta); }
+}
+
+.boton-icono {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--tinta-3);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease;
+}
+.boton-icono:active { transform: scale(0.94); }
+.boton-icono svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+
+.campo { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.campo > span { font-size: 0.75rem; font-weight: 600; color: var(--tinta-3); }
+.campo select {
+  appearance: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--tinta);
+  background:
+    linear-gradient(45deg, transparent 50%, var(--tinta-3) 50%) right 15px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--tinta-3) 50%) right 10px center / 5px 5px no-repeat,
+    var(--superficie-2);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  padding: 7px 32px 7px 12px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.chips-anos { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-ano {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta-3);
+  background: transparent;
+  border: 1px dashed var(--linea-fuerte);
+  border-radius: 999px;
+  padding: 6px 12px;
+  min-height: 36px;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.chip-ano i { width: 10px; height: 10px; border-radius: 3px; background: var(--tinta-2); opacity: 0.2; transition: opacity 150ms ease; }
+.chip-ano[aria-pressed="true"] { color: var(--tinta); background: var(--superficie-2); border-style: solid; border-color: var(--linea-fuerte); font-weight: 600; }
+.chip-ano svg { width: 22px; height: 10px; opacity: 0.35; transition: opacity 150ms ease; }
+.chip-ano[aria-pressed="true"] svg { opacity: 1; }
+.globo .subtitulo-globo { font-weight: 600; font-size: 0.75rem; color: var(--tinta-3); margin: 6px 0 3px; }
+.globo .subtitulo-globo:first-of-type { margin-top: 0; }
+.chip-ano:active { transform: scale(0.96); }
+
+.comparaciones { display: grid; gap: 0; }
+.comparacion { padding: 18px 0 6px; border-top: 1px solid var(--linea); }
+.comparacion:first-child { border-top: 0; padding-top: 4px; }
+.comparacion-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.comparacion-titulo { margin-top: 2px; }
+.resumen-comparacion { margin: 8px 0 10px; font-size: 0.875rem; color: var(--tinta-2); min-height: 1.3em; }
+
+/* Años superpuestos: cada serie con su color de arriba; el año, por la intensidad del grupo */
+.grafica .linea.ano { stroke-width: 2.25; }
+.grafica .vendido-ano { --color: var(--serie-vendido); }
+.grafica .sistema-ano { --color: var(--serie-sistema); }
+.grafica .actual-ano { --color: var(--serie-actual); }
+.grafica .linea.ano { stroke: var(--color); }
+.grafica .linea.actual-ano { stroke-dasharray: 5 4; stroke-width: 1.75; }
+.grafica .punto-ano { fill: var(--color); stroke: var(--superficie); stroke-width: 2; }
+.grafica .punto-ano.pronostico { fill: var(--superficie); stroke: var(--color); stroke-width: 2.25; }
+.grafica .rotulo-ano { fill: var(--tinta-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.grafica .eje .eje-ano { fill: var(--tinta-2); font-size: 12px; font-weight: 600; }
+.grafica .barra-ano { fill: var(--serie-vendido); }
+.grafica .barra-ano.parcial { fill-opacity: 0.35; stroke: var(--serie-vendido); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.grafica .barra-vendido { fill: var(--serie-vendido); }
+.grafica .barra-sistema.pronostico { fill-opacity: 0.35; stroke: var(--serie-sistema); stroke-width: 1.5; stroke-dasharray: 3 3; }
+
+/* Al cambiar a barras, crecen desde la base: se lee como cantidad acumulada */
+.grafica .crecer path {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: crecer 520ms var(--ease-out) both;
+  animation-delay: var(--retraso, 0ms);
+}
+@keyframes crecer { from { transform: scaleY(0.04); } }
+
+@media (max-width: 720px) {
+  .filtros > .selector { width: 100%; }
+  .encabezado > .boton { width: 100%; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grafica .crecer path { animation: entrar-suave 200ms ease both; }
+}
