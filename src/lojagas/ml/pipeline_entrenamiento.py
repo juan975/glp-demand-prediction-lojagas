@@ -36,6 +36,7 @@ from lojagas.ml.walk_forward import particiones
 TABLA_FEATURES = "demanda_mensual"
 TIPO_CORRIDA = "reentrenamiento"
 ARTEFACTO_MODELO = "modelo"
+ARCHIVO_WALK_FORWARD = "walk_forward.json"
 PRINCIPAL = "congelada"
 REFERENCIA = "estacional_ingenuo"  # el método actual de Lojagas: la vara del criterio de éxito
 TOTAL = "total"
@@ -206,7 +207,7 @@ def ejecutar(cfg: Config, fecha: date | None = None) -> str:
                     {f"{nombre}.{segmento}.{m}": v for m, v in fila.items() if pd.notna(v)}
                 )
         # Solo toneladas por mes y segmento: nada a nivel de cliente
-        mlflow.log_table(pred.assign(mes=pred["mes"].dt.strftime("%Y-%m")), "walk_forward.json")
+        mlflow.log_table(pred.assign(mes=pred["mes"].dt.strftime("%Y-%m")), ARCHIVO_WALK_FORWARD)
 
         X = datos[COLUMNAS]
         modelo = CANDIDATOS[PRINCIPAL]().fit(X, datos["toneladas"])

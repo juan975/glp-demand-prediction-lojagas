@@ -145,6 +145,24 @@ def test_demanda_mensual_une_pronostico_y_venta():
     assert pd.isna(tabla["cantidad_observada"].iloc[1])
 
 
+def test_validacion_mensual_junta_el_sistema_y_el_metodo_actual():
+    walk_forward = pd.DataFrame(
+        {
+            "mes": ["2026-08", "2026-08", "2026-08"],
+            "segmento": "domestico",
+            "y": 100.0,
+            "pred": [98.0, 103.0, 120.0],
+            "candidato": [PRINCIPAL, "estacional_ingenuo", "estacional_dias"],
+        }
+    )
+    tabla = publicacion.validacion_mensual(walk_forward)
+    assert tabla.columns.tolist() == publicacion.COLUMNAS_VALIDACION
+    fila = tabla.iloc[0]
+    assert str(fila["periodo"]) == "2026-08-01"
+    assert (fila["cantidad_sistema"], fila["cantidad_metodo_actual"]) == (98.0, 103.0)
+    assert fila["cantidad_observada"] == 100.0
+
+
 def test_metricas_vigentes_toma_la_configuracion_congelada():
     metricas_corrida = {
         "congelada.total.wape": 2.0,
@@ -260,6 +278,20 @@ def test_flujo_completo_con_mlflow_local(tmp_path, features):
     assert demanda["cantidad_metodo_actual"].notna().all()
     seguimiento = lakehouse.leer(cfg.lakehouse, "predicciones", publicacion.TABLA_SEGUIMIENTO)
     assert seguimiento.empty  # ningún mes pronosticado está cerrado todavía
+
+    # Toda la historia cerrada, por segmento, y los meses de prueba del modelo vigente
+    ventas = lakehouse.leer(cfg.lakehouse, "predicciones", publicacion.TABLA_VENTAS)
+    assert ventas.columns.tolist() == publicacion.COLUMNAS_VENTAS
+    assert len(ventas) == 45 * len(BASES)  # ene-2023 a sep-2026, sin los meses futuros
+    validacion = lakehouse.leer(cfg.lakehouse, "predicciones", publicacion.TABLA_VALIDACION)
+    assert validacion.columns.tolist() == publicacion.COLUMNAS_VALIDACION
+    assert validacion.notna().all().all()
+    # El WAPE publicado del total sale de esos mismos meses
+    meses = validacion.groupby("periodo")[["cantidad_sistema", "cantidad_observada"]].sum()
+    wape = (meses["cantidad_sistema"] - meses["cantidad_observada"]).abs().sum() / meses[
+        "cantidad_observada"
+    ].sum()
+    assert metricas.set_index("segmento").loc[TOTAL, "wape"] == pytest.approx(wape * 100)
     assert hojas["Pronostico"]["segmento"].tolist()[-1] == generar_reportes.TOTAL
     assert set(hojas["Importancia"]["segmento"]) == {"domestico"}
 

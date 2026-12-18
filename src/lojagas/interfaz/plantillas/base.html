@@ -3,26 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block titulo %}Predicción de demanda — Lojagas{% endblock %}</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, Arial, sans-serif; margin: 0; padding: 24px;
-           max-width: 1100px; margin-inline: auto; line-height: 1.5; }
-    nav a { margin-right: 16px; }
-    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
-    th, td { border-bottom: 1px solid #ccc; padding: 8px 10px; text-align: left; }
-    .aviso { border: 1px solid #ccc; border-radius: 6px; padding: 12px 16px; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
-    .total td { font-weight: 600; }
-    .nota { font-size: 0.85em; opacity: 0.75; }
-    h2 { margin-top: 32px; }
-  </style>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3f6f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1116" media="(prefers-color-scheme: dark)">
+  <title>{% block titulo %}Demanda de GLP · Lojagas{% endblock %}</title>
+  <link rel="icon" href="/estaticos/llama.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estaticos/tablero.css">
 </head>
 <body>
-  <header>
-    <h1>Predicción de demanda de GLP</h1>
-    <nav><a href="/">Tablero</a><a href="/reportes">Reportes</a></nav>
+  <header class="barra">
+    <div class="barra-interior">
+      <a class="marca" href="/">
+        <img class="marca-icono" src="/estaticos/llama.svg" alt="">
+        <span><span class="marca-nombre">Lojagas</span> <span class="marca-sub">· Predicción de demanda de GLP</span></span>
+      </a>
+      <nav class="navegacion" aria-label="Secciones">
+        <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Tablero</a>
+        <a href="/reportes"{% if request.url.path.startswith("/reportes") %} aria-current="page"{% endif %}>Reportes</a>
+      </nav>
+    </div>
   </header>
-  <main>{% block contenido %}{% endblock %}</main>
+  <main class="contenido">{% block contenido %}{% endblock %}</main>
+  <footer class="pie">Cifras agregadas por segmento y por mes, en toneladas de GLP. Se actualiza el día 2 de cada mes.</footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

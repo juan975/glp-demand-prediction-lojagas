@@ -1,20 +1,30 @@
 {% extends "base.html" %}
+{% block titulo %}Reportes · Lojagas{% endblock %}
 {% block contenido %}
-  <h2>Reportes disponibles</h2>
-  {% if not archivos %}
-    <p class="aviso">Todavía no se ha generado ningún reporte.</p>
-  {% else %}
-    <table>
-      <thead><tr><th>Mes pronosticado</th><th>Archivo</th><th class="num">Tamaño</th></tr></thead>
-      <tbody>
-      {% for a in archivos %}
-        <tr>
-          <td>{{ a.periodo }}</td>
-          <td><a href="/reportes/{{ a.nombre | urlencode }}" download>{{ a.nombre }}</a></td>
-          <td class="num">{{ a.tamano }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% endif %}
+  <section class="tarjeta aparecer">
+    <div class="encabezado">
+      <div>
+        <h2>Reportes disponibles</h2>
+        <p>Para cada mes pronosticado: un PDF de una página para imprimir o enviar, y un Excel con las mismas cifras en hojas filtrables.</p>
+      </div>
+    </div>
+    {% if not archivos %}
+      <p class="aviso">Todavía no se ha generado ningún reporte.</p>
+    {% else %}
+      <div class="tabla-contenedor">
+        <table>
+          <thead><tr><th>Mes pronosticado</th><th>Archivo</th><th class="num">Tamaño</th></tr></thead>
+          <tbody>
+          {% for a in archivos %}
+            <tr>
+              <td>{{ a.periodo }}</td>
+              <td><a class="descarga" href="/reportes/{{ a.nombre | urlencode }}" download><span class="tipo">{{ a.nombre.rsplit(".", 1)[-1] | upper }}</span>{{ a.nombre }}</a></td>
+              <td class="num">{{ a.tamano }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
 {% endblock %}

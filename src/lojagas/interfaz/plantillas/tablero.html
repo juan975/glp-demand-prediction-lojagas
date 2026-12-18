@@ -1,102 +1,308 @@
 {% extends "base.html" %}
 {% block contenido %}
-  <h2>Pronóstico{% if proximo %} de {{ predicciones.periodo.max().strftime("%m/%Y") }}{% endif %}</h2>
+  {# ---------- Pronóstico del mes ---------- #}
   {% if not proximo %}
-    <p class="aviso">Todavía no hay predicciones publicadas.</p>
+    <section class="tarjeta aparecer">
+      <h2>Pronóstico</h2>
+      <p class="aviso" style="margin-top:12px">Todavía no hay predicciones publicadas.</p>
+    </section>
   {% else %}
-    <table>
-      <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th class="num">Método actual (t)</th><th>Método</th></tr></thead>
-      <tbody>
-      {% for f in proximo %}
-        <tr{% if f.segmento == "total" %} class="total"{% endif %}>
-          <td>{{ f.segmento }}</td>
-          <td class="num">{{ f.cantidad | numero }}</td>
-          <td class="num">{% if f.error_pct is not none %}± {{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
-          <td class="num">{% if f.rango %}{{ f.rango[0] | numero(0) }} a {{ f.rango[1] | numero(0) }}{% else %}—{% endif %}</td>
-          <td class="num">{{ f.metodo_actual | numero }}</td>
-          <td>{{ f.metodo }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. El rango aplica ese error a la cifra pronosticada; no es un intervalo de confianza. Método actual: lo vendido el mismo mes del año anterior.</p>
-  {% endif %}
-
-  <h2>Seguimiento frente al método actual</h2>
-  {% if not seguimiento %}
-    <p class="aviso">Todavía no cerró ningún mes pronosticado por el sistema. La comparación empieza cuando cierre el primero.</p>
-  {% else %}
-    <table>
-      <thead><tr><th>Segmento</th><th class="num">Meses</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th><th class="num">Sesgo del sistema</th><th class="num">Peor mes</th></tr></thead>
-      <tbody>
-      {% for s in seguimiento %}
-        <tr{% if s.segmento == "total" %} class="total"{% endif %}>
-          <td>{{ s.segmento }}</td>
-          <td class="num">{{ s.meses }}</td>
-          <td class="num">{{ s.wape_sistema | numero(2) }} %</td>
-          <td class="num">{{ s.wape_metodo_actual | numero(2) }} %</td>
-          <td class="num">{{ s.sesgo_sistema_pct | numero }} %</td>
-          <td class="num">{{ s.peor_mes_pct | numero }} %</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% if seguimiento_total %}
-      <p>{% if seguimiento_total.cumple_criterios %}<strong>El sistema cumple los criterios para empezar a usarlo</strong> en el total ({{ seguimiento_total.desde }} a {{ seguimiento_total.hasta }}).{% else %}Todavía no cumple los criterios para empezar a usarlo: {{ seguimiento_total.meses }} de al menos {{ meses_minimos }} meses comparados.{% endif %}</p>
-    {% endif %}
-    <p class="nota">Meses cerrados que el sistema pronosticó, desde que se despliega. Sesgo: positivo si pronosticó de más. Criterios (ADR-0017): al menos {{ meses_minimos }} meses, menos error que el método actual en el total, sesgo de ± 2 % como máximo y ningún mes con más de 5 % de error.</p>
-  {% endif %}
-
-  <h2>Modelo vigente</h2>
-  {% if not metricas %}
-    <p class="aviso">No hay métricas del modelo vigente.</p>
-  {% else %}
-    <p>Versión {{ metricas.version_modelo }}, entrenada el {{ metricas.fecha_entrenamiento.strftime("%d/%m/%Y") }}. Validación: {{ metricas.periodo_evaluado }}.</p>
-    <table>
-      <thead><tr><th>Segmento</th><th class="num">WAPE</th><th class="num">MAPE</th><th class="num">Mejora sobre el método actual</th></tr></thead>
-      <tbody>
-      {% for m in metricas.segmentos %}
-        <tr{% if m.segmento == "total" %} class="total"{% endif %}>
-          <td>{{ m.segmento }}</td>
-          <td class="num">{{ m.wape | numero(2) }} %</td>
-          <td class="num">{{ m.mape | numero(2) }} %</td>
-          <td class="num">{{ m.mejora_sobre_ingenuo | numero }} %</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="nota">Método actual: el mismo mes del año anterior (estacional ingenuo). Mejora: cuánto menos error tiene el modelo, en %.</p>
-    {% if metricas.importancia %}
-      <h3>Variables con más peso</h3>
-      <table>
-        <thead><tr><th>Segmento</th><th>Variable</th><th class="num">Peso medio (t)</th></tr></thead>
-        <tbody>
-        {% for v in metricas.importancia %}
-          <tr><td>{{ v.segmento }}</td><td>{{ v.variable }}</td><td class="num">{{ v.importancia_t | numero }}</td></tr>
+    {% set total = proximo[-1] %}
+    {% set cambio = variacion(total.cantidad, total.metodo_actual) %}
+    <section class="tarjeta hero aparecer" aria-labelledby="titulo-pronostico">
+      <div>
+        <p class="etiqueta" id="titulo-pronostico">Pronóstico de {{ periodo | mes_largo }}</p>
+        <div class="hero-cifra">
+          <span class="numero-grande">{{ total.cantidad | numero(0) }}</span><span class="unidad">t</span>
+        </div>
+        {% if total.rango %}
+          <p class="hero-rango">Lo esperable: entre {{ total.rango[0] | numero(0) }} y {{ total.rango[1] | numero(0) }} t (± {{ total.error_pct | numero }} %)</p>
+        {% endif %}
+        <p class="hero-pie">
+          {% if cambio is not none %}
+            <span class="chip chip-ambar">{{ "+" if cambio > 0 else "" }}{{ cambio | numero }} %</span>
+            <span>frente al método actual: {{ total.metodo_actual | numero(0) }} t, lo vendido en {{ periodo_anterior | mes_largo }}</span>
+          {% endif %}
+        </p>
+        <p class="hero-pie" style="margin-top:8px">
+          <span class="chip chip-claro">Modo de acompañamiento</span>
+          <span>Con ventas hasta {{ datos_hasta | mes_largo }}{% if metricas %} · modelo versión {{ metricas.version_modelo }}{% endif %}</span>
+        </p>
+      </div>
+      <div class="hero-segmentos" aria-label="Pronóstico por segmento">
+        {% for f in proximo if f.segmento != "total" %}
+          <div class="hero-segmento">
+            <span class="nombre">{{ f.segmento | segmento }}</span>
+            <span class="valor">{{ f.cantidad | numero(0) }} t</span>
+            <span class="detalle">{% if f.error_pct is not none %}± {{ f.error_pct | numero }} % · {% endif %}{{ f.metodo }}</span>
+          </div>
         {% endfor %}
-        </tbody>
-      </table>
-    {% endif %}
+      </div>
+    </section>
   {% endif %}
 
-  {% if predicciones is not none and not predicciones.empty %}
-    <h2>Predicho frente a vendido</h2>
-    <table>
-      <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Sistema (t)</th><th class="num">Método actual (t)</th><th class="num">Vendido (t)</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th></tr></thead>
-      <tbody>
-      {% for f in predicciones.itertuples() %}
-        <tr>
-          <td>{{ f.periodo.strftime("%m/%Y") }}</td>
-          <td>{{ f.segmento }}</td>
-          <td class="num">{{ f.cantidad_predicha | numero }}</td>
-          <td class="num">{{ f.cantidad_metodo_actual | numero }}</td>
-          <td class="num">{{ f.cantidad_observada | numero }}</td>
-          <td class="num">{% if f.error_pct == f.error_pct %}{{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
-          <td class="num">{% if f.error_metodo_actual_pct == f.error_metodo_actual_pct %}{{ f.error_metodo_actual_pct | numero }} %{% else %}—{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="nota">Vendido aparece vacío mientras el mes no se cierra.</p>
+  {# ---------- Indicadores ---------- #}
+  <section class="indicadores" aria-label="Indicadores">
+    <article class="tarjeta indicador aparecer" style="--retraso:60ms">
+      <p class="etiqueta">Ventas de los últimos 12 meses</p>
+      {% if ventas %}
+        <span class="cifra">{{ ventas.doce_meses | numero(0) }} <small>t</small></span>
+        {% if ventas.doce_variacion is not none %}
+          <span class="chip {{ 'chip-bien' if ventas.doce_variacion >= 0 else 'chip-pendiente' }}">{{ "+" if ventas.doce_variacion > 0 else "" }}{{ ventas.doce_variacion | numero }} % interanual</span>
+        {% endif %}
+        <p class="contexto">Hasta {{ ventas.ultimo_mes | mes_largo }}, frente a los 12 meses anteriores</p>
+      {% else %}
+        <span class="cifra">—</span><p class="contexto">Llega con la próxima predicción</p>
+      {% endif %}
+    </article>
+    <article class="tarjeta indicador aparecer" style="--retraso:100ms">
+      <p class="etiqueta">Último mes cerrado</p>
+      {% if ventas %}
+        <span class="cifra">{{ ventas.ultimo_vendido | numero(0) }} <small>t</small></span>
+        {% if ventas.ultimo_variacion is not none %}
+          <span class="chip {{ 'chip-bien' if ventas.ultimo_variacion >= 0 else 'chip-pendiente' }}">{{ "+" if ventas.ultimo_variacion > 0 else "" }}{{ ventas.ultimo_variacion | numero }} % interanual</span>
+        {% endif %}
+        <p class="contexto">Vendido en {{ ventas.ultimo_mes | mes_largo }}</p>
+      {% else %}
+        <span class="cifra">—</span><p class="contexto">Llega con la próxima predicción</p>
+      {% endif %}
+    </article>
+    <article class="tarjeta indicador aparecer" style="--retraso:130ms">
+      <p class="etiqueta">Error del sistema</p>
+      {% set m_total = (metricas.segmentos | selectattr("segmento", "equalto", "total") | first) if metricas else none %}
+      {% if m_total %}
+        <span class="cifra">{{ m_total.wape | numero(2) }} <small>%</small></span>
+        <span class="chip chip-bien">{{ m_total.mejora_sobre_ingenuo | numero(0) }} % menos error</span>
+        <p class="contexto">{% if error.total %}El método actual: {{ error.total.actual | numero(2) }} %, en {{ error.total.meses }} meses medidos{% else %}Frente al método actual, en la validación{% endif %}</p>
+      {% else %}
+        <span class="cifra">—</span><p class="contexto">No hay métricas del modelo vigente</p>
+      {% endif %}
+    </article>
+    <article class="tarjeta indicador aparecer" style="--retraso:150ms">
+      <p class="etiqueta">Seguimiento</p>
+      {% set meses = seguimiento_total.meses if seguimiento_total else 0 %}
+      <span class="cifra">{{ meses }} <small>de {{ meses_minimos }} meses</small></span>
+      <div class="progreso" aria-hidden="true"><span style="--avance:{{ [meses / meses_minimos, 1] | min }}"></span></div>
+      <p class="contexto">{% if seguimiento_total and seguimiento_total.cumple_criterios %}Cumple los criterios para empezar a usarlo{% else %}Meses cerrados comparados con el método actual{% endif %}</p>
+    </article>
+  </section>
+
+  {# ---------- Gráfica ---------- #}
+  {% if series %}
+    <section class="tarjeta aparecer" style="--retraso:180ms" aria-labelledby="titulo-grafica">
+      <div class="encabezado">
+        <div>
+          <h2 id="titulo-grafica">Ventas mensuales y pronóstico</h2>
+          <p>Toneladas por mes{% if ventas %}, desde {{ ventas.desde | mes_largo }}{% endif %}. Pase el cursor, o use las flechas, para ver cada mes.</p>
+        </div>
+        <div class="selector" id="selector-segmento" aria-label="Segmento">
+          <span class="selector-indicador" aria-hidden="true"></span>
+          {% for s in series %}
+            <button type="button" data-segmento="{{ s.clave }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ s.nombre }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <ul class="leyenda">
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-vendido)" stroke-width="2.5" stroke-linecap="round"/></svg>Vendido</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-sistema)" stroke-width="2.5" stroke-linecap="round"/></svg>Sistema</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-actual)" stroke-width="2" stroke-dasharray="5 4"/></svg>Método actual (mismo mes del año anterior)</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="3" fill="var(--banda)"/><line x1="11" x2="11" y1="0" y2="10" stroke="var(--serie-sistema)" stroke-width="2"/></svg>Rango esperado</li>
+      </ul>
+      <div class="grafica" id="grafica-ventas" role="img" tabindex="0"></div>
+
+      <div class="subgrafica">
+        <div class="encabezado">
+          <div>
+            <h3>Error de cada mes medido</h3>
+            <p>Cuánto se equivocó cada método, en % de lo vendido, con dos meses de anticipación. Más bajo es mejor.</p>
+          </div>
+          <div class="resumen-error" id="resumen-error"></div>
+        </div>
+        <ul class="leyenda">
+          <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-sistema)"/></svg>Sistema</li>
+          <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-actual)"/></svg>Método actual</li>
+        </ul>
+        <div class="grafica" id="grafica-error" role="img" tabindex="0"></div>
+      </div>
+      <p class="nota">Los meses sombreados son los que el sistema ya pronosticó y se pueden comparar con lo vendido: los de la validación del modelo vigente y, desde que se despliega, los de cada corrida mensual. El rango aplica al pronóstico el error medio de esa validación; no es un intervalo de confianza.</p>
+      <script type="application/json" id="datos-grafica">{{ {"series": series, "error": error} | tojson }}</script>
+    </section>
   {% endif %}
+
+  {# ---------- Segmentos ---------- #}
+  {% if ventas %}
+    <section class="segmentos" aria-label="Segmentos">
+      {% for s in ventas.segmentos %}
+        {% set pron = proximo | selectattr("segmento", "equalto", s.segmento) | first if proximo else none %}
+        {% set trazo = s.sparkline | chispa %}
+        <article class="tarjeta segmento aparecer" style="--retraso:{{ 220 + loop.index0 * 40 }}ms">
+          <div class="segmento-cabeza">
+            <h3>{{ s.segmento | segmento }}</h3>
+            <span class="participacion">{{ s.participacion | numero }} % del total</span>
+          </div>
+          <span class="cifra">{{ s.doce_meses | numero(0) }} t</span>
+          <p class="contexto">Últimos 12 meses{% if s.variacion is not none %} · {{ "+" if s.variacion > 0 else "" }}{{ s.variacion | numero }} % interanual{% endif %}</p>
+          <svg viewBox="{{ trazo.caja }}" preserveAspectRatio="none" aria-hidden="true">
+            <path class="chispa-area" d="{{ trazo.area }}"/>
+            <path class="chispa" d="{{ trazo.linea }}" vector-effect="non-scaling-stroke"/>
+          </svg>
+          {% if pron %}
+            <div class="pronostico">
+              <span>{{ periodo | mes_largo | capitalize }}</span>
+              <strong>{{ pron.cantidad | numero(0) }} t{% if pron.error_pct is not none %} ± {{ pron.error_pct | numero }} %{% endif %}</strong>
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {# ---------- Detalle del pronóstico ---------- #}
+  {% if proximo %}
+    <section class="tarjeta aparecer" style="--retraso:300ms">
+      <div class="encabezado">
+        <div>
+          <h2>Pronóstico de {{ periodo | mes_largo }}, en detalle</h2>
+          <p>Lo pronosticado por segmento, con el error medio esperado y lo que diría el método actual.</p>
+        </div>
+      </div>
+      <div class="tabla-contenedor">
+        <table>
+          <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th class="num">Método actual (t)</th><th>Método</th></tr></thead>
+          <tbody>
+          {% for f in proximo %}
+            <tr{% if f.segmento == "total" %} class="total"{% endif %}>
+              <td>{{ f.segmento | segmento }}</td>
+              <td class="num">{{ f.cantidad | numero }}</td>
+              <td class="num">{% if f.error_pct is not none %}± {{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
+              <td class="num">{% if f.rango %}{{ f.rango[0] | numero(0) }} a {{ f.rango[1] | numero(0) }}{% else %}—{% endif %}</td>
+              <td class="num">{{ f.metodo_actual | numero }}</td>
+              <td>{{ f.metodo }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. Método actual: lo vendido el mismo mes del año anterior.</p>
+    </section>
+  {% endif %}
+
+  {# ---------- Seguimiento y modelo ---------- #}
+  <div class="dos-columnas">
+    <section class="tarjeta aparecer" style="--retraso:340ms" aria-labelledby="titulo-seguimiento">
+      <div class="encabezado">
+        <div>
+          <h2 id="titulo-seguimiento">Seguimiento frente al método actual</h2>
+          <p>Meses cerrados que el sistema pronosticó desde que se despliega.</p>
+        </div>
+      </div>
+      {% if not seguimiento %}
+        <p class="aviso">Todavía no cerró ningún mes pronosticado por el sistema. La comparación empieza cuando cierre el primero.</p>
+      {% else %}
+        <div class="tabla-contenedor">
+          <table>
+            <thead><tr><th>Segmento</th><th class="num">Meses</th><th class="num">Sistema</th><th class="num">Método actual</th><th class="num">Sesgo</th><th class="num">Peor mes</th></tr></thead>
+            <tbody>
+            {% for s in seguimiento %}
+              <tr{% if s.segmento == "total" %} class="total"{% endif %}>
+                <td>{{ s.segmento | segmento }}</td>
+                <td class="num">{{ s.meses }}</td>
+                <td class="num{% if s.wape_sistema < s.wape_metodo_actual %} mejor{% endif %}">{{ s.wape_sistema | numero(2) }} %</td>
+                <td class="num{% if s.wape_metodo_actual < s.wape_sistema %} mejor{% endif %}">{{ s.wape_metodo_actual | numero(2) }} %</td>
+                <td class="num">{{ s.sesgo_sistema_pct | numero }} %</td>
+                <td class="num">{{ s.peor_mes_pct | numero }} %</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+      {% set t = seguimiento_total %}
+      <ul class="criterios" aria-label="Criterios para empezar a usarlo (ADR-0017)">
+        {% set ok = t and t.meses >= meses_minimos %}
+        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Al menos {{ meses_minimos }} meses comparados{% if t %}: {{ t.meses }} de al menos {{ meses_minimos }} meses comparados{% endif %}</span></li>
+        {% set ok = t and t.wape_sistema < t.wape_metodo_actual %}
+        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Menos error que el método actual en el total</span></li>
+        {% set ok = t and t.sesgo_sistema_pct | abs <= sesgo_maximo %}
+        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Sesgo de ± {{ sesgo_maximo | numero(0) }} % como máximo (positivo si pronostica de más)</span></li>
+        {% set ok = t and t.peor_mes_pct <= peor_mes_maximo %}
+        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Ningún mes con más de {{ peor_mes_maximo | numero(0) }} % de error</span></li>
+      </ul>
+      {% if t %}
+        <p class="nota">{% if t.cumple_criterios %}<strong>El sistema cumple los criterios para empezar a usarlo</strong> en el total ({{ t.desde }} a {{ t.hasta }}).{% else %}Todavía no cumple los criterios para empezar a usarlo.{% endif %} La decisión de empezar a usarlo es de Lojagas.</p>
+      {% endif %}
+    </section>
+
+    <section class="tarjeta aparecer" style="--retraso:370ms" aria-labelledby="titulo-modelo">
+      <div class="encabezado">
+        <div>
+          <h2 id="titulo-modelo">Modelo vigente</h2>
+          {% if metricas %}<p>Versión {{ metricas.version_modelo }}, entrenada el {{ metricas.fecha_entrenamiento.strftime("%d/%m/%Y") }}. Validación: {{ metricas.periodo_evaluado }}.</p>{% endif %}
+        </div>
+      </div>
+      {% if not metricas %}
+        <p class="aviso">No hay métricas del modelo vigente.</p>
+      {% else %}
+        <div class="tabla-contenedor">
+          <table>
+            <thead><tr><th>Segmento</th><th class="num">WAPE</th><th class="num">MAPE</th><th class="num">Mejora</th></tr></thead>
+            <tbody>
+            {% for m in metricas.segmentos %}
+              <tr{% if m.segmento == "total" %} class="total"{% endif %}>
+                <td>{{ m.segmento | segmento }}</td>
+                <td class="num">{{ m.wape | numero(2) }} %</td>
+                <td class="num">{{ m.mape | numero(2) }} %</td>
+                <td class="num">{{ m.mejora_sobre_ingenuo | numero }} %</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="nota">Mejora: cuánto menos error tiene el modelo que el método actual (el mismo mes del año anterior), en %.</p>
+        {% if metricas.importancia %}
+          {% set mayor = metricas.importancia | map(attribute="importancia_t") | max %}
+          <h3 style="margin-top:20px">Variables con más peso</h3>
+          <ul class="pesos">
+            {% for v in metricas.importancia %}
+              <li>
+                <div class="fila"><span>{{ v.variable }}{% if metricas.importancia | map(attribute="segmento") | unique | list | length > 1 %} · {{ v.segmento | segmento }}{% endif %}</span><span>{{ v.importancia_t | numero }} t</span></div>
+                <div class="barra-peso" aria-hidden="true"><span style="--peso:{{ v.importancia_t / mayor }}"></span></div>
+              </li>
+            {% endfor %}
+          </ul>
+          <p class="nota">Peso medio de cada variable en el pronóstico, en toneladas (SHAP).</p>
+        {% endif %}
+      {% endif %}
+    </section>
+  </div>
+
+  {# ---------- Predicho frente a vendido ---------- #}
+  {% if predicciones is not none and not predicciones.empty %}
+    <details class="tarjeta aparecer" style="--retraso:400ms">
+      <summary><h2>Predicho frente a vendido</h2></summary>
+      <div class="tabla-contenedor">
+        <table>
+          <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Sistema (t)</th><th class="num">Método actual (t)</th><th class="num">Vendido (t)</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th></tr></thead>
+          <tbody>
+          {% for f in predicciones.itertuples() %}
+            <tr>
+              <td>{{ f.periodo.strftime("%m/%Y") }}</td>
+              <td>{{ f.segmento | segmento }}</td>
+              <td class="num">{{ f.cantidad_predicha | numero }}</td>
+              <td class="num">{{ f.cantidad_metodo_actual | numero }}</td>
+              <td class="num">{{ f.cantidad_observada | numero }}</td>
+              <td class="num">{% if f.error_pct == f.error_pct %}{{ f.error_pct | numero }} %{% else %}—{% endif %}</td>
+              <td class="num">{% if f.error_metodo_actual_pct == f.error_metodo_actual_pct %}{{ f.error_metodo_actual_pct | numero }} %{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="nota">Los meses pronosticados en producción. Vendido aparece vacío mientras el mes no se cierra.</p>
+    </details>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  {% if series %}<script src="/estaticos/grafica.js" defer></script>{% endif %}
 {% endblock %}
