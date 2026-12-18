@@ -24,6 +24,14 @@ docker run --rm hello-world
 
 Estar en el grupo `docker` equivale a ser root en el servidor: solo el administrador.
 
+**Si `apt-get update` se queda esperando** en una dirección IPv6 (`Connecting to … (2800:…)`) o termina con *Network is unreachable*, la red del servidor no tiene salida por IPv6. Pasó en la instalación del 17 dic. Se obliga a apt a usar IPv4:
+
+```bash
+echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4
+```
+
+Si el espejo de Ecuador (`ec.archive.ubuntu.com`) sigue fallando, se cambia por el principal en `/etc/apt/sources.list.d/ubuntu.sources` (`sudo sed -i 's#http://ec.archive.ubuntu.com#http://archive.ubuntu.com#' /etc/apt/sources.list.d/ubuntu.sources`) y se repite `sudo apt-get update`.
+
 ## 2. Código y carpeta de datos
 
 ```bash

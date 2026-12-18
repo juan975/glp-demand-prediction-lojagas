@@ -105,6 +105,8 @@ sudo ufw status
 ```
 Esperado: el disco aparece como `crypto_LUKS`; `passwordauthentication no` y `permitrootlogin no` (SSH solo con llave); `.env` con `600`; la etiqueta de la imagen sin `-dirty`; SSH permitido solo desde los equipos de administración. Lo que TI decida no aplicar (cifrado, llave, restricción por IP) se anota en el acta como riesgo aceptado.
 
+En la VM de Lojagas (17 dic), TI decidió no cifrar el disco, mantener SSH con contraseña y no restringir por IP, porque el servidor no está expuesto a internet; el cortafuegos tampoco hace falta para las consolas, que no publican puertos (ADR-0018). Ahí la prueba se da por buena con `permitrootlogin` distinto de `yes` (en Ubuntu viene `without-password`: root no entra con contraseña), `.env` en `600` y la etiqueta sin `-dirty`, y las tres decisiones van al acta como riesgos aceptados, con el visto bueno escrito de Lojagas sobre el disco sin cifrar.
+
 **S11. Vulnerabilidades conocidas en las dependencias**
 ```bash
 uv export --frozen --no-hashes --all-extras --no-dev --no-emit-project > /tmp/requisitos.txt
