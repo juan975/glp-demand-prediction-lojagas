@@ -37,6 +37,18 @@ de los segmentos que se predicen con un modelo con variables.
 
     segmento, variable, importancia_t, efecto_medio_t
 
+**ventas_mensuales**: lo vendido cada mes cerrado, por segmento, desde el primer mes que tiene
+la zona Feature. Es la historia que el tablero grafica junto al pronóstico.
+
+    periodo, segmento, cantidad_vendida (toneladas)
+
+**validacion_mensual**: los meses de prueba del walk-forward con que se entrenó el modelo
+vigente, uno por mes y segmento: lo que pronosticó la configuración congelada y el método
+actual, cada uno con dos meses de anticipación, junto a lo vendido. De aquí salen el WAPE de
+`metricas_modelo_vigente` y el error mes a mes que muestra el tablero.
+
+    periodo, segmento, cantidad_sistema, cantidad_metodo_actual, cantidad_observada
+
 Todo va agregado por segmento y por mes, nunca por cliente: el tablero no exige
 autenticación y esa decisión (ADR-0012) solo se sostiene mientras esto se cumpla.
 
@@ -59,12 +71,14 @@ from lojagas.comun import lakehouse
 from lojagas.comun.config import Config
 from lojagas.ml import metricas as m
 from lojagas.ml.evaluacion import ARCHIVO_IMPORTANCIA
-from lojagas.ml.pipeline_entrenamiento import PRINCIPAL, REFERENCIA
+from lojagas.ml.pipeline_entrenamiento import ARCHIVO_WALK_FORWARD, PRINCIPAL, REFERENCIA
 
 TABLA_DEMANDA = "demanda_mensual"
 TABLA_METRICAS = "metricas_modelo_vigente"
 TABLA_IMPORTANCIA = "importancia_variables"
 TABLA_SEGUIMIENTO = "seguimiento"
+TABLA_VENTAS = "ventas_mensuales"
+TABLA_VALIDACION = "validacion_mensual"
 TOTAL = "total"
 COLUMNAS_DEMANDA = [
     "periodo",
@@ -86,6 +100,14 @@ COLUMNAS_METRICAS = [
     "periodo_evaluado",
 ]
 COLUMNAS_IMPORTANCIA = ["segmento", "variable", "importancia_t", "efecto_medio_t"]
+COLUMNAS_VENTAS = ["periodo", "segmento", "cantidad_vendida"]
+COLUMNAS_VALIDACION = [
+    "periodo",
+    "segmento",
+    "cantidad_sistema",
+    "cantidad_metodo_actual",
+    "cantidad_observada",
+]
 TIPOS_SEGUIMIENTO = {
     "segmento": "str",
     "meses": "int64",
@@ -129,6 +151,33 @@ def demanda_mensual(pronosticos: pd.DataFrame, observado: pd.DataFrame) -> pd.Da
         }
     )
     return out[COLUMNAS_DEMANDA].sort_values(["periodo", "segmento"]).reset_index(drop=True)
+
+
+def ventas_mensuales(observado: pd.DataFrame) -> pd.DataFrame:
+    """Lo vendido en cada mes cerrado, por segmento. Los meses futuros de Feature, que solo
+    tienen variables, quedan fuera."""
+    real = observado[["mes", "segmento", "toneladas"]].dropna(subset=["toneladas"])
+    out = real.assign(periodo=pd.to_datetime(real["mes"]).dt.date).rename(
+        columns={"toneladas": "cantidad_vendida"}
+    )
+    return out[COLUMNAS_VENTAS].sort_values(["periodo", "segmento"]).reset_index(drop=True)
+
+
+def validacion_mensual(walk_forward: pd.DataFrame) -> pd.DataFrame:
+    """Del walk-forward de la corrida (`mes`, `segmento`, `y`, `pred`, `candidato`), lo que
+    pronosticaron la configuración congelada y el método actual en cada mes de prueba."""
+    claves = ["mes", "segmento"]
+    sistema = walk_forward[walk_forward["candidato"] == PRINCIPAL].set_index(claves)
+    actual = walk_forward[walk_forward["candidato"] == REFERENCIA].set_index(claves)
+    out = pd.DataFrame(
+        {
+            "cantidad_sistema": sistema["pred"],
+            "cantidad_metodo_actual": actual["pred"],
+            "cantidad_observada": sistema["y"],
+        }
+    ).reset_index()
+    out["periodo"] = pd.to_datetime(out["mes"]).dt.date
+    return out[COLUMNAS_VALIDACION].sort_values(["periodo", "segmento"]).reset_index(drop=True)
 
 
 def seguimiento(demanda: pd.DataFrame) -> pd.DataFrame:
@@ -203,9 +252,10 @@ def metricas_vigentes(
 def construir(
     cfg: Config, pronosticos: pd.DataFrame, observado: pd.DataFrame, vigente
 ) -> dict[str, pd.DataFrame]:
-    """Las tablas del contrato: los pronósticos guardados junto a lo vendido (Feature), y las
-    métricas y la importancia de las variables que quedaron en la corrida de MLflow que entrenó
-    el modelo vigente (`vigente`, la versión del Model Registry)."""
+    """Las tablas del contrato: los pronósticos guardados y la historia de lo vendido
+    (Feature), y las métricas, la importancia de las variables y el walk-forward que quedaron
+    en la corrida de MLflow que entrenó el modelo vigente (`vigente`, la versión del Model
+    Registry)."""
     import mlflow
     from mlflow import MlflowClient
 
@@ -216,6 +266,8 @@ def construir(
     # y en el contenedor de la tarea `predecir`, que arranca de cero, ese es "Default"
     tabla = mlflow.artifacts.load_dict(f"runs:/{vigente.run_id}/{ARCHIVO_IMPORTANCIA}")
     importancia = pd.DataFrame(tabla["data"], columns=tabla["columns"])
+    tabla = mlflow.artifacts.load_dict(f"runs:/{vigente.run_id}/{ARCHIVO_WALK_FORWARD}")
+    walk_forward = pd.DataFrame(tabla["data"], columns=tabla["columns"])
     demanda = demanda_mensual(pronosticos, observado)
     return {
         TABLA_DEMANDA: demanda,
@@ -228,6 +280,8 @@ def construir(
             periodo_evaluado=f"{params['prueba_desde']} a {params['prueba_hasta']}",
         ),
         TABLA_IMPORTANCIA: importancia.reindex(columns=COLUMNAS_IMPORTANCIA),
+        TABLA_VENTAS: ventas_mensuales(observado),
+        TABLA_VALIDACION: validacion_mensual(walk_forward),
     }
 
 

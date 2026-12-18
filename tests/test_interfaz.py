@@ -99,8 +99,28 @@ def _publicar(raiz, reportes):
             "cumple_criterios": False,
         }
     )
+    # 24 meses cerrados (ene-2025 a dic-2026): el doméstico crece 10 t por mes y diciembre
+    # de 2026 es lo vendido que trae demanda_mensual
+    meses = pd.date_range("2025-01-01", "2026-11-01", freq="MS").date
+    ventas = pd.DataFrame(
+        [(m, "domestico", 3000.0 + 10 * i) for i, m in enumerate(meses)]
+        + [(m, "industrial", 60.0) for m in meses]
+        + [(date(2026, 12, 1), "domestico", 3470.0), (date(2026, 12, 1), "industrial", 61.0)],
+        columns=["periodo", "segmento", "cantidad_vendida"],
+    )
+    validacion = pd.DataFrame(
+        {
+            "periodo": [date(2026, 10, 1), date(2026, 10, 1), date(2026, 11, 1), date(2026, 11, 1)],
+            "segmento": ["domestico", "industrial"] * 2,
+            "cantidad_sistema": [3210.0, 61.0, 3240.0, 59.0],
+            "cantidad_metodo_actual": [3100.0, 63.0, 3110.0, 58.0],
+            "cantidad_observada": [3210.0, 60.0, 3220.0, 60.0],
+        }
+    )
     for nombre, tabla in (
         ("demanda_mensual", demanda),
+        ("ventas_mensuales", ventas),
+        ("validacion_mensual", validacion),
         ("seguimiento", seguimiento),
         ("metricas_modelo_vigente", metricas),
         ("importancia_variables", importancia),
@@ -129,7 +149,7 @@ def sin_datos(tmp_path, monkeypatch):
 
 def test_tablero_muestra_el_ultimo_mes_el_total_y_el_modelo(con_datos):
     html = cliente.get("/").text
-    assert "Pronóstico de 01/2027" in html
+    assert "Pronóstico de enero 2027" in html
     assert "3.458,0" in html  # total de enero: 3400 + 58
     assert "± 1,8 %" in html  # error esperado del total
     assert "Versión 2, entrenada el 05/01/2027" in html
@@ -138,8 +158,53 @@ def test_tablero_muestra_el_ultimo_mes_el_total_y_el_modelo(con_datos):
     assert "3.470,0" in html  # lo vendido en diciembre
     assert "estacional ajustado por días de venta" in html
     assert "3.357,0" in html  # método actual del total de enero: 3300 + 57
+    assert "lo vendido en enero 2026" in html
     assert "Seguimiento frente al método actual" in html
     assert "1 de al menos 6 meses comparados" in html
+
+
+def test_tablero_resume_la_historia_de_ventas(con_datos):
+    html = cliente.get("/").text
+    # Último mes cerrado, dic-2026: 3470 + 61, frente a 3110 + 60 en dic-2025
+    assert "Vendido en diciembre 2026" in html
+    assert "3.531 <small>t</small>" in html
+    assert "+11,4 % interanual" in html
+    # 2026 (38.340 + 721 t) frente a 2025 (36.660 + 720 t)
+    assert "39.061 <small>t</small>" in html
+    assert "+4,5 % interanual" in html
+    assert "desde enero 2025" in html
+    # Error del método actual en la validación, con el total como la suma de los segmentos
+    # de cada mes: (107 + 112) / (3270 + 3280)
+    assert "El método actual: 3,34 %, en 2 meses medidos" in html
+
+
+def test_series_de_la_grafica():
+    import pandas as pd
+
+    from lojagas.interfaz.app import _por_mes, series
+
+    ventas = pd.DataFrame(
+        {
+            "periodo": pd.to_datetime(["2026-11-01"] * 2 + ["2026-12-01"]),
+            "segmento": ["domestico", "industrial", "domestico"],
+            "cantidad_vendida": [3000.0, 60.0, 3100.0],
+        }
+    )
+    validacion = pd.DataFrame(
+        {
+            "periodo": pd.to_datetime(["2026-11-01"] * 2),
+            "segmento": ["domestico", "industrial"],
+            "cantidad_sistema": [2990.0, 61.0],
+            "cantidad_metodo_actual": [2900.0, 59.0],
+            "cantidad_observada": [3000.0, 60.0],
+        }
+    )
+    salida = {s["clave"]: s for s in series(_por_mes(ventas, validacion, None), [])}
+    assert list(salida) == ["total", "domestico", "industrial"]
+    total = salida["total"]["puntos"]
+    assert total[0] == {"mes": "2026-11", "vendido": 3060.0, "sistema": 3051.0, "actual": 2959.0}
+    # Diciembre no tiene el industrial: el total queda vacío en vez de parecer una caída
+    assert total[1]["vendido"] is None
 
 
 def test_tablero_sin_publicaciones_avisa_en_vez_de_fallar(sin_datos):
@@ -148,6 +213,7 @@ def test_tablero_sin_publicaciones_avisa_en_vez_de_fallar(sin_datos):
     assert "Todavía no hay predicciones publicadas" in r.text
     assert "No hay métricas del modelo vigente" in r.text
     assert "Todavía no cerró ningún mes pronosticado" in r.text
+    assert "grafica.js" not in r.text  # sin datos no hay gráfica
 
 
 def test_reportes_lista_solo_excel_y_pdf_y_los_descarga(con_datos):
@@ -172,7 +238,11 @@ def test_nombres_de_tablas_iguales_a_los_de_la_publicacion():
     assert interfaz.TABLA_METRICAS == publicacion.TABLA_METRICAS
     assert interfaz.TABLA_IMPORTANCIA == publicacion.TABLA_IMPORTANCIA
     assert interfaz.TABLA_SEGUIMIENTO == publicacion.TABLA_SEGUIMIENTO
+    assert interfaz.TABLA_VENTAS == publicacion.TABLA_VENTAS
+    assert interfaz.TABLA_VALIDACION == publicacion.TABLA_VALIDACION
     assert interfaz.MESES_MINIMOS == publicacion.MESES_MINIMOS
+    assert interfaz.SESGO_MAXIMO_PCT == publicacion.SESGO_MAXIMO_PCT
+    assert interfaz.PEOR_MES_MAXIMO_PCT == publicacion.PEOR_MES_MAXIMO_PCT
     from lojagas.ml.generar_reportes import NOMBRES_METODO
 
     assert interfaz.NOMBRES_METODO == NOMBRES_METODO
@@ -181,6 +251,8 @@ def test_nombres_de_tablas_iguales_a_los_de_la_publicacion():
 def test_tablero_tolera_tablas_publicadas_por_la_version_anterior(con_datos, tmp_path):
     """Al actualizar el sistema, las tablas de la zona Predicciones siguen siendo las de la
     versión anterior hasta la próxima predicción: el tablero no puede caerse por eso."""
+    import shutil
+
     from lojagas.comun import lakehouse
 
     raiz = tmp_path / "lakehouse"
@@ -188,6 +260,16 @@ def test_tablero_tolera_tablas_publicadas_por_la_version_anterior(con_datos, tmp
         columns="cantidad_metodo_actual"
     )
     lakehouse.escribir(vieja, raiz, "predicciones", "demanda_mensual", modo="overwrite")
+    # Las versiones anteriores tampoco publicaban la historia ni la validación
+    for tabla in ("ventas_mensuales", "validacion_mensual"):
+        shutil.rmtree(lakehouse.ruta_tabla(raiz, "predicciones", tabla))
     r = cliente.get("/")
     assert r.status_code == 200
-    assert "Pronóstico de 01/2027" in r.text
+    assert "Pronóstico de enero 2027" in r.text
+    assert "grafica.js" in r.text  # con lo que hay en demanda_mensual
+
+
+def test_estaticos_se_sirven_y_no_salen_de_su_carpeta():
+    assert cliente.get("/estaticos/grafica.js").status_code == 200
+    assert cliente.get("/estaticos/tablero.css").status_code == 200
+    assert cliente.get("/estaticos/..%2Fapp.py").status_code == 404

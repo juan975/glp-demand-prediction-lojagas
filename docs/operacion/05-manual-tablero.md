@@ -2,7 +2,7 @@
 
 Para quienes consultan el pronóstico: hoy, el equipo del proyecto y el área de TI de Lojagas (modo de acompañamiento, ADR-0017).
 
-El tablero muestra cuántas toneladas de GLP se espera vender el mes próximo, por segmento, y qué tan acertados fueron los pronósticos anteriores. Se actualiza solo, el día 2 de cada mes por la mañana.
+El tablero muestra cuántas toneladas de GLP se espera vender el mes próximo, por segmento, cómo vienen las ventas desde enero de 2023 y qué tan acertados fueron los pronósticos anteriores. Se actualiza solo, el día 2 de cada mes por la mañana. Se ve en modo claro u oscuro, según la configuración del computador, y también en el celular.
 
 ## Cómo entrar
 
@@ -22,7 +22,31 @@ Al cerrar la ventana, el tablero deja de abrir. Si en ese computador corre Docke
 
 ### Pronóstico
 
-El mes pronosticado, con una fila por segmento (doméstico, industrial y agroindustrial) y el total.
+Arriba, en grande, el total pronosticado para el mes, con el rango esperado y cuánto difiere del método actual (lo vendido el mismo mes del año anterior). Al lado, la cifra de cada segmento.
+
+### Indicadores
+
+- **Ventas de los últimos 12 meses:** toneladas vendidas en el último año cerrado y cuánto cambiaron frente a los 12 meses anteriores.
+- **Último mes cerrado:** lo vendido el último mes completo y su cambio frente al mismo mes del año anterior.
+- **Error del sistema:** el error medio del modelo vigente en su validación (WAPE del total), cuánto menos error tiene que el método actual y el error del método actual en esos mismos meses.
+- **Seguimiento:** cuántos meses cerrados se compararon ya con el método actual, de los 6 que pide el criterio para empezar a usarlo.
+
+### Ventas mensuales y pronóstico
+
+La gráfica principal. Muestra lo vendido cada mes desde enero de 2023, lo que pronosticó el sistema y lo que habría pronosticado el método actual, y al final el mes pronosticado con su rango esperado. Arriba se elige qué ver: el total o un segmento. Cada segmento tiene su propia escala, porque el doméstico es cerca del 95 % de las ventas y, en una misma escala, el industrial y el agroindustrial se verían como una línea plana.
+
+- La zona sombreada son los meses que el sistema ya pronosticó y se pueden comparar con lo vendido: los de la validación del modelo vigente (pronosticados con dos meses de anticipación, como en la operación) y, desde que se despliega, los de cada corrida mensual.
+- Al pasar el cursor, o al recorrer la gráfica con las flechas del teclado, aparece cada mes con sus cifras y el error de cada método.
+
+Debajo, **Error de cada mes medido**: dos barras por mes, el error del sistema y el del método actual, en % de lo vendido. Más bajo es mejor. Arriba a la derecha está el error medio de cada uno en esos meses.
+
+### Segmentos
+
+Una tarjeta por segmento con lo vendido en los últimos 12 meses, su participación en el total, el cambio frente al año anterior, la forma de las ventas en los últimos dos años y su pronóstico del mes.
+
+### Pronóstico en detalle
+
+La tabla del mes pronosticado, con una fila por segmento (doméstico, industrial y agroindustrial) y el total.
 
 - **Toneladas:** lo que se espera vender en el mes.
 - **Error medio esperado:** cuánto se equivocó el sistema, en promedio, cuando pronosticó meses pasados con la misma anticipación. Por ejemplo, ± 1,8 % en el total.
@@ -41,7 +65,7 @@ Mientras el sistema está en modo de acompañamiento (ADR-0017), Lojagas sigue p
 - **Sesgo del sistema:** si tiende a pronosticar de más (positivo) o de menos (negativo).
 - **Peor mes:** el error más grande del sistema en un solo mes.
 
-Debajo, el tablero dice si el sistema ya cumple los criterios para empezar a usarlo: al menos 6 meses comparados, menos error que el método actual en el total, un sesgo de ± 2 % como máximo y ningún mes con más de 5 % de error. La decisión de empezar a usarlo es de Lojagas.
+Debajo, la lista de los criterios para empezar a usarlo, marcados cuando se cumplen: al menos 6 meses comparados, menos error que el método actual en el total, un sesgo de ± 2 % como máximo y ningún mes con más de 5 % de error. La decisión de empezar a usarlo es de Lojagas.
 
 ### Modelo vigente
 
@@ -53,7 +77,7 @@ Qué tan bien funciona el sistema, medido al entrenarlo con más de un año de m
 
 ### Predicho frente a vendido
 
-Cada mes pronosticado por el sistema y por el método actual, junto a lo que realmente se vendió y el error de cada uno. Mientras el mes no termina, lo vendido aparece vacío. Sirve para ver, mes a mes, si el sistema sigue acertando.
+Al final, plegada (se abre con un clic). Cada mes pronosticado en producción por el sistema y por el método actual, junto a lo que realmente se vendió y el error de cada uno. Mientras el mes no termina, lo vendido aparece vacío. Sirve para ver, mes a mes, si el sistema sigue acertando.
 
 ## Reportes
 
