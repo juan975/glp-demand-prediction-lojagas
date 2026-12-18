@@ -21,7 +21,7 @@
         <p class="hero-pie">
           {% if cambio is not none %}
             <span class="chip chip-ambar">{{ "+" if cambio > 0 else "" }}{{ cambio | numero }} %</span>
-            <span>frente al método actual: {{ total.metodo_actual | numero(0) }} t, lo vendido en {{ periodo_anterior | mes_largo }}</span>
+            <span>frente al método manual: {{ total.metodo_actual | numero(0) }} t, lo vendido en {{ periodo_anterior | mes_largo }}</span>
           {% endif %}
         </p>
         <p class="hero-pie" style="margin-top:8px">
@@ -73,7 +73,7 @@
       {% if m_total %}
         <span class="cifra">{{ m_total.wape | numero(2) }} <small>%</small></span>
         <span class="chip chip-bien">{{ m_total.mejora_sobre_ingenuo | numero(0) }} % menos error</span>
-        <p class="contexto">{% if error.total %}El método actual: {{ error.total.actual | numero(2) }} %, en {{ error.total.meses }} meses medidos{% else %}Frente al método actual, en la validación{% endif %}</p>
+        <p class="contexto">{% if error.total %}El método manual: {{ error.total.actual | numero(2) }} %, en {{ error.total.meses }} meses medidos{% else %}Frente al método manual, en la validación{% endif %}</p>
       {% else %}
         <span class="cifra">—</span><p class="contexto">No hay métricas del modelo vigente</p>
       {% endif %}
@@ -83,7 +83,7 @@
       {% set meses = seguimiento_total.meses if seguimiento_total else 0 %}
       <span class="cifra">{{ meses }} <small>de {{ meses_minimos }} meses</small></span>
       <div class="progreso" aria-hidden="true"><span style="--avance:{{ [meses / meses_minimos, 1] | min }}"></span></div>
-      <p class="contexto">{% if seguimiento_total and seguimiento_total.cumple_criterios %}Cumple los criterios para empezar a usarlo{% else %}Meses cerrados comparados con el método actual{% endif %}</p>
+      <p class="contexto">{% if seguimiento_total and seguimiento_total.cumple_criterios %}Cumple los criterios para empezar a usarlo{% else %}Meses cerrados comparados con el método manual{% endif %}</p>
     </article>
   </section>
 
@@ -92,20 +92,37 @@
     <section class="tarjeta aparecer" style="--retraso:180ms" aria-labelledby="titulo-grafica">
       <div class="encabezado">
         <div>
-          <h2 id="titulo-grafica">Ventas mensuales y pronóstico</h2>
-          <p>Toneladas por mes{% if ventas %}, desde {{ ventas.desde | mes_largo }}{% endif %}. Pase el cursor, o use las flechas, para ver cada mes.</p>
-        </div>
-        <div class="selector" id="selector-segmento" aria-label="Segmento">
-          <span class="selector-indicador" aria-hidden="true"></span>
-          {% for s in series %}
-            <button type="button" data-segmento="{{ s.clave }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ s.nombre }}</button>
-          {% endfor %}
+          <h2 id="titulo-grafica">Ventas y pronóstico</h2>
+          <p>Toneladas{% if ventas %}, desde {{ ventas.desde | mes_largo }}{% endif %}. Pase el cursor, o use las flechas, para ver cada mes o año.</p>
         </div>
       </div>
-      <ul class="leyenda">
+      <div class="filtros" role="group" aria-label="Filtros de la gráfica">
+        <div class="selector" id="selector-segmento" role="group" aria-label="Segmento">
+          <span class="selector-indicador" aria-hidden="true"></span>
+          {% for s in series %}
+            <button type="button" data-valor="{{ s.clave }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ s.nombre }}</button>
+          {% endfor %}
+        </div>
+        <div class="selector" id="selector-vista" role="group" aria-label="Ver por">
+          <span class="selector-indicador" aria-hidden="true"></span>
+          <button type="button" data-valor="meses" aria-pressed="true">Meses</button>
+          <button type="button" data-valor="anos" aria-pressed="false">Años</button>
+        </div>
+        <div class="selector" id="selector-ventana" role="group" aria-label="Período" data-vista-solo="meses">
+          <span class="selector-indicador" aria-hidden="true"></span>
+          <button type="button" data-valor="3" aria-pressed="false">3 meses</button>
+          <button type="button" data-valor="12" aria-pressed="false">12 meses</button>
+          <button type="button" data-valor="0" aria-pressed="true">Todo</button>
+        </div>
+      </div>
+      <ul class="leyenda" data-vista-solo="anos" hidden>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-vendido)"/></svg>Año completo</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6.5" y="0.5" width="9" height="9" rx="2" fill="var(--serie-vendido)" fill-opacity=".35" stroke="var(--serie-vendido)" stroke-dasharray="2 2"/></svg>Año en curso: solo los meses cerrados, comparados con los mismos meses del año anterior</li>
+      </ul>
+      <ul class="leyenda" data-vista-solo="meses">
         <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-vendido)" stroke-width="2.5" stroke-linecap="round"/></svg>Vendido</li>
         <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-sistema)" stroke-width="2.5" stroke-linecap="round"/></svg>Sistema</li>
-        <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-actual)" stroke-width="2" stroke-dasharray="5 4"/></svg>Método actual (mismo mes del año anterior)</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--serie-actual)" stroke-width="2" stroke-dasharray="5 4"/></svg>Método manual (mismo mes del año anterior)</li>
         <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="3" fill="var(--banda)"/><line x1="11" x2="11" y1="0" y2="10" stroke="var(--serie-sistema)" stroke-width="2"/></svg>Rango esperado</li>
       </ul>
       <div class="grafica" id="grafica-ventas" role="img" tabindex="0"></div>
@@ -120,12 +137,46 @@
         </div>
         <ul class="leyenda">
           <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-sistema)"/></svg>Sistema</li>
-          <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-actual)"/></svg>Método actual</li>
+          <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="6" y="0" width="10" height="10" rx="2" fill="var(--serie-actual)"/></svg>Método manual</li>
         </ul>
         <div class="grafica" id="grafica-error" role="img" tabindex="0"></div>
       </div>
       <p class="nota">Los meses sombreados son los que el sistema ya pronosticó y se pueden comparar con lo vendido: los de la validación del modelo vigente y, desde que se despliega, los de cada corrida mensual. El rango aplica al pronóstico el error medio de esa validación; no es un intervalo de confianza.</p>
       <script type="application/json" id="datos-grafica">{{ {"series": series, "error": error} | tojson }}</script>
+    </section>
+
+    {# ---------- Comparar períodos ---------- #}
+    <section class="tarjeta aparecer" style="--retraso:200ms" aria-labelledby="titulo-comparar">
+      <div class="encabezado">
+        <div>
+          <h2 id="titulo-comparar">Comparar períodos</h2>
+          <p>Elija los años para verlos superpuestos mes a mes, o un mes para compararlo entre años, con lo vendido, lo que pronosticó el sistema y el método manual. Los meses que todavía no cierran muestran el pronóstico.</p>
+        </div>
+        <button type="button" class="boton" id="anadir-comparacion"><span aria-hidden="true">+</span> Añadir comparación</button>
+      </div>
+      <div class="comparaciones" id="comparaciones" aria-live="polite"></div>
+      <p class="aviso" id="sin-comparaciones" hidden>No hay comparaciones. Use «Añadir comparación» para crear una.</p>
+      <template id="plantilla-comparacion">
+        <article class="comparacion">
+          <div class="comparacion-cabeza">
+            <div>
+              <p class="etiqueta comparacion-numero"></p>
+              <h3 class="comparacion-titulo"></h3>
+            </div>
+            <button type="button" class="boton-icono quitar" aria-label="Quitar esta comparación">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+          <div class="filtros">
+            <label class="campo"><span>Segmento</span><select class="f-segmento"></select></label>
+            <label class="campo"><span>Mes</span><select class="f-mes"></select></label>
+            <div class="campo" role="group" aria-label="Series"><span>Series</span><div class="chips-anos f-series"></div></div>
+            <div class="campo" role="group" aria-label="Años"><span>Años</span><div class="chips-anos f-anos"></div></div>
+          </div>
+          <div class="grafica g-comparacion" role="img" tabindex="0"></div>
+          <p class="resumen-comparacion"></p>
+        </article>
+      </template>
     </section>
   {% endif %}
 
@@ -163,12 +214,12 @@
       <div class="encabezado">
         <div>
           <h2>Pronóstico de {{ periodo | mes_largo }}, en detalle</h2>
-          <p>Lo pronosticado por segmento, con el error medio esperado y lo que diría el método actual.</p>
+          <p>Lo pronosticado por segmento, con el error medio esperado y lo que diría el método manual.</p>
         </div>
       </div>
       <div class="tabla-contenedor">
         <table>
-          <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th class="num">Método actual (t)</th><th>Método</th></tr></thead>
+          <thead><tr><th>Segmento</th><th class="num">Toneladas</th><th class="num">Error medio esperado</th><th class="num">Rango esperado (t)</th><th class="num">Método manual (t)</th><th>Método</th></tr></thead>
           <tbody>
           {% for f in proximo %}
             <tr{% if f.segmento == "total" %} class="total"{% endif %}>
@@ -183,7 +234,7 @@
           </tbody>
         </table>
       </div>
-      <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. Método actual: lo vendido el mismo mes del año anterior.</p>
+      <p class="nota">Error medio esperado: el WAPE del modelo en la validación walk-forward, con cada mes pronosticado dos meses antes. Método manual: lo vendido el mismo mes del año anterior.</p>
     </section>
   {% endif %}
 
@@ -192,7 +243,7 @@
     <section class="tarjeta aparecer" style="--retraso:340ms" aria-labelledby="titulo-seguimiento">
       <div class="encabezado">
         <div>
-          <h2 id="titulo-seguimiento">Seguimiento frente al método actual</h2>
+          <h2 id="titulo-seguimiento">Seguimiento frente al método manual</h2>
           <p>Meses cerrados que el sistema pronosticó desde que se despliega.</p>
         </div>
       </div>
@@ -201,7 +252,7 @@
       {% else %}
         <div class="tabla-contenedor">
           <table>
-            <thead><tr><th>Segmento</th><th class="num">Meses</th><th class="num">Sistema</th><th class="num">Método actual</th><th class="num">Sesgo</th><th class="num">Peor mes</th></tr></thead>
+            <thead><tr><th>Segmento</th><th class="num">Meses</th><th class="num">Sistema</th><th class="num">Método manual</th><th class="num">Sesgo</th><th class="num">Peor mes</th></tr></thead>
             <tbody>
             {% for s in seguimiento %}
               <tr{% if s.segmento == "total" %} class="total"{% endif %}>
@@ -222,7 +273,7 @@
         {% set ok = t and t.meses >= meses_minimos %}
         <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Al menos {{ meses_minimos }} meses comparados{% if t %}: {{ t.meses }} de al menos {{ meses_minimos }} meses comparados{% endif %}</span></li>
         {% set ok = t and t.wape_sistema < t.wape_metodo_actual %}
-        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Menos error que el método actual en el total</span></li>
+        <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Menos error que el método manual en el total</span></li>
         {% set ok = t and t.sesgo_sistema_pct | abs <= sesgo_maximo %}
         <li><span class="icono {{ 'si' if ok else 'no' }}" aria-hidden="true">{{ "✓" if ok else "·" }}</span><span>Sesgo de ± {{ sesgo_maximo | numero(0) }} % como máximo (positivo si pronostica de más)</span></li>
         {% set ok = t and t.peor_mes_pct <= peor_mes_maximo %}
@@ -258,7 +309,7 @@
             </tbody>
           </table>
         </div>
-        <p class="nota">Mejora: cuánto menos error tiene el modelo que el método actual (el mismo mes del año anterior), en %.</p>
+        <p class="nota">Mejora: cuánto menos error tiene el modelo que el método manual (el mismo mes del año anterior), en %.</p>
         {% if metricas.importancia %}
           {% set mayor = metricas.importancia | map(attribute="importancia_t") | max %}
           <h3 style="margin-top:20px">Variables con más peso</h3>
@@ -282,7 +333,7 @@
       <summary><h2>Predicho frente a vendido</h2></summary>
       <div class="tabla-contenedor">
         <table>
-          <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Sistema (t)</th><th class="num">Método actual (t)</th><th class="num">Vendido (t)</th><th class="num">Error del sistema</th><th class="num">Error del método actual</th></tr></thead>
+          <thead><tr><th>Mes</th><th>Segmento</th><th class="num">Sistema (t)</th><th class="num">Método manual (t)</th><th class="num">Vendido (t)</th><th class="num">Error del sistema</th><th class="num">Error del método manual</th></tr></thead>
           <tbody>
           {% for f in predicciones.itertuples() %}
             <tr>

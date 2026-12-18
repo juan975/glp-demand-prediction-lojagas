@@ -9,7 +9,7 @@ Se levanta con:
 
 Lo que publica:
     GET /                  tablero: pronóstico por segmento, historia de ventas con lo que
-                           pronosticaron el sistema y el método actual, seguimiento y error
+                           pronosticaron el sistema y el método manual, seguimiento y error
                            del modelo vigente
     GET /reportes          listado de los Excel y PDF disponibles
     GET /reportes/{nombre} descarga de uno de esos archivos
@@ -195,7 +195,7 @@ def proximo_mes(predicciones: pd.DataFrame | None, metricas: dict | None) -> lis
 
 
 def leer_seguimiento(cfg: Config) -> list[dict]:
-    """El sistema frente al método actual en los meses cerrados que pronosticó, por segmento
+    """El sistema frente al método manual en los meses cerrados que pronosticó, por segmento
     y el total al final (modo de acompañamiento, ADR-0017). Vacío hasta que cierre el primero."""
     df = _leer(cfg, TABLA_SEGUIMIENTO)
     return [] if df is None else df.to_dict("records")
@@ -210,7 +210,7 @@ def leer_ventas(cfg: Config) -> pd.DataFrame | None:
 
 def leer_validacion(cfg: Config) -> pd.DataFrame | None:
     """Los meses de prueba del walk-forward del modelo vigente: lo que pronosticaron el
-    sistema y el método actual, y lo vendido."""
+    sistema y el método manual, y lo vendido."""
     df = _leer(cfg, TABLA_VALIDACION)
     return None if df is None else df.assign(periodo=pd.to_datetime(df["periodo"]))
 
@@ -220,7 +220,7 @@ def _por_mes(
     validacion: pd.DataFrame | None,
     predicciones: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Una fila por mes y segmento, más el total: vendido, sistema y método actual.
+    """Una fila por mes y segmento, más el total: vendido, sistema y método manual.
 
     Los pronósticos publicados en producción mandan sobre los de la validación cuando un mes
     está en los dos. El total de un mes solo existe si están todos los segmentos: sumar dos de
@@ -268,7 +268,7 @@ def _redondear(valor) -> float | None:
 
 def series(por_mes: pd.DataFrame, proximo: list[dict]) -> list[dict]:
     """Lo que dibuja la gráfica, por segmento y el total primero: cada mes con lo vendido y lo
-    que pronosticaron el sistema y el método actual, y el rango del último pronóstico."""
+    que pronosticaron el sistema y el método manual, y el rango del último pronóstico."""
     rangos = {f["segmento"]: f.get("rango") for f in proximo}
     salida = []
     for segmento, nombre in sorted(NOMBRES_SEGMENTO.items(), key=lambda s: s[0] != TOTAL):
@@ -344,7 +344,7 @@ def resumen_ventas(por_mes: pd.DataFrame) -> dict | None:
 
 
 def error_validacion(validacion: pd.DataFrame | None) -> dict:
-    """WAPE del sistema y del método actual en los meses de validación, por segmento y en total
+    """WAPE del sistema y del método manual en los meses de validación, por segmento y en total
     (la suma de los segmentos de cada mes), como en `ml/pipeline_entrenamiento.resumir`."""
     if validacion is None or validacion.empty:
         return {}
